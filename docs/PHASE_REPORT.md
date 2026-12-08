@@ -75,6 +75,12 @@ Kiểm tra accessibility theo skill Streamlit: chart/table có alt, widget có n
 
 ## Phase 5 — Kiểm thử tổng thể và chốt
 
+File thay đổi/thêm: README.md, PROJECT_STATUS.md, requirements.txt, requirements-dev.txt, requirements-lock.txt, .gitignore, .gitattributes, run.bat, scripts/verify_clone.py, tests/test_ui.py, tests/test_upgrade.py và các JSON xác minh cuối trong results/.
+
+Workspace cuối: **34 pytest đạt**, không skip; mypy năm file UI đạt, compileall app/src/tests/scripts đạt, pip check đạt. Browser có 20 kiểm tra đạt và không page error. Lần clone sạch tạo virtualenv mới và cài đúng lock, bootstrap từ ZIP cung cấp riêng, từ chối ghi đè khi chạy lại, chạy pytest/type-check và mở Streamlit runtime thành công. Clone được cập nhật tới commit có các test bổ sung để kiểm lại cùng bộ 34 test; commit cụ thể nằm trong clone_verification.json.
+
+Giữ backup trước thay đổi và backup migration. So sánh SHA-256 xác nhận 15 file kết quả/mô hình cũ không đổi; hash từng dòng của bảy bảng fact/kết quả cũ không đổi. SQLite hai DB integrity=ok, không có vi phạm FK. Các artifact mới ở thư mục run riêng; không sửa số liệu cũ để làm đẹp kết quả.
+
 Các bằng chứng kiểm thử cuối và clone sạch được ghi ở `results/final_verification.json`, `results/clone_verification.json`, `results/preservation_verification.json`. Chi tiết trạng thái nghiệm thu ở PROJECT_STATUS.md. Không coi việc viết code hoặc chỉ mở HTTP health là thay thế cho pytest, AppTest và browser.
 
 Không thay đổi teacher_requirements.txt. Nguồn gốc/giấy phép dataset, tiền tệ và sự đồng ý phạm vi từ giảng viên vẫn là các điểm cần xác nhận bên ngoài mã nguồn. Đồ án có thể trình diễn trong phạm vi nêu trên; không gắn nhãn hệ thống doanh nghiệp hoặc mô hình có nhu cầu thực được kiểm chứng.

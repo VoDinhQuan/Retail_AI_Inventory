@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-08",
+  "pytest": "..................................                                       [100%]\n34 passed in 20.26s\n",
+  "typecheck": "Success: no issues found in 5 source files\n",
+  "compileall": "passed: app.py src tests scripts",
+  "pip_check": "No broken requirements found.",
+  "streamlit": "1.68.0",
+  "browser_checks": 20,
+  "browser_page_visits": 13,
+  "legacy_artifacts_unchanged": true,
+  "historical_tables_unchanged": true,
+  "sqlite": {
+    "retail": {
+      "integrity": "ok",
+      "foreign_key_violations": []
+    },
+    "demo": {
+      "integrity": "ok",
+      "foreign_key_violations": []
+    }
+  },
+  "scope": "local Windows Python 3.12; no remote deployment or teacher acceptance claimed"
+}

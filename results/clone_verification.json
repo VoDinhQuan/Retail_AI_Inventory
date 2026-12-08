@@ -1,0 +1,63 @@
+{
+  "source": "clean local Git clone of committed upgrade branch",
+  "commit": "d295b9bb2d79d0327cd45a8f430277d01aaf9ea3",
+  "location": "C:\\Users\\admin\\AppData\\Local\\Temp\\retail-graduation-clone-8lt2rmci\\repository",
+  "supplied_raw_zip": true,
+  "checks": [
+    {
+      "check": "clone",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "venv",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "install",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "pip_check",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "bootstrap",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "overwrite_refused",
+      "exit_code": 1,
+      "expected": 1
+    },
+    {
+      "check": "pytest",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "typecheck",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "streamlit_health_and_real_runtime",
+      "status": "passed"
+    },
+    {
+      "check": "refresh_commit",
+      "exit_code": 0
+    },
+    {
+      "check": "pytest_final",
+      "exit_code": 0
+    }
+  ],
+  "pytest": "................................                                         [100%]\n32 passed in 17.99s\n",
+  "original_install_commit": "ebb79e4aebc8e9c98544440e9ea35c334531465d",
+  "pytest_final": "..................................                                       [100%]\n34 passed in 14.34s\n"
+}

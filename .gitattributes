@@ -1,6 +1,7 @@
 * text=auto
 *.py text eol=lf
-*.csv text eol=lf
+# Preserve prediction byte fingerprints across Windows/Linux checkouts.
+*.csv -text
 *.json text eol=lf
 *.md text eol=lf
 *.txt text eol=lf

@@ -1,27 +1,55 @@
-# Đối chiếu yêu cầu giảng viên – MVP
+﻿# Trạng thái đồ án Retail AI Inventory
 
-Mức khá: tập trung 4 nhóm AI/ML và nghiệp vụ kho đơn giản. Đã chạy thực nghiệm; phần giao diện đã viết nhưng chưa chạy kiểm tra thực tế. Mã dưới đây mô tả phạm vi đã lập trình, không phải xác nhận nghiệm thu UI.
+Cập nhật 08/12/2026. Đã triển khai nâng cấp và chạy kiểm thử trong phạm vi demo tốt nghiệp. Đây không phải xác nhận nghiệm thu của giảng viên hoặc hệ thống đã triển khai doanh nghiệp.
 
-| Mã / yêu cầu | Phạm vi MVP | Lưu ý |
-|---|---|---|
-| AI1 / M11, M12 | Dự báo 7/14/30 ngày, theo SKU, biểu đồ, MAE RMSE WAPE Bias, 3 phương pháp | 100 SKU gộp, không forecast ML riêng từng cửa hàng |
-| AI2 / M14 | Dự đoán ngày thiếu hàng, risk 3 mức, tồn thấp/dư qua ngưỡng | Quy tắc dựa dự báo; không có nhãn stockout để train classifier; chưa có push notification; dư hàng = vị thế tồn vượt mục tiêu (excess_units) |
-| AI3 / M13 | Safety Stock, ROP, Order-up-to, lead/review, thời điểm đặt | Lead time giả định; không có đơn mua hàng đang đi đường thật |
-| AI4 | ABC, slow-moving, biến động, turnover proxy | Thiếu ngày nhập lô, không tính tuổi hàng thật |
-| M01 / S01 | Login + 2 role, password hash | Chỉ local demo |
-| M02 / S02 | Dashboard doanh thu, lượng bán, tồn, tồn 0 theo phạm vi | Cảnh báo dự báo ở trang riêng |
-| M03 / S03 | Thêm sửa, xóa mềm, tra cứu | SKU demo mới không có lịch sử ML |
-| M04 | Sửa ngành hàng, category, brand, ĐVT trong sản phẩm | Chưa có CRUD danh mục riêng |
-| M06 | Tạo tài khoản, đổi quyền, kho, hoạt động | Chưa có đổi mật khẩu UI |
-| M07 / S06 / S07 | Theo dõi tồn, kiểm kê/cập nhật qua phiếu duyệt | Tồn không rõ phải kiểm kê trước |
-| M08 / S04 | Phiếu nhập, duyệt, trạng thái | Phiếu đơn SKU, chưa có chứng từ nhiều dòng |
-| M09 / S05 | Phiếu xuất, điều chuyển, duyệt | Bán lịch sử chỉ đọc |
-| M15 / S08 | Báo cáo tháng, lịch sử nghiệp vụ, CSV | Báo cáo nhập xuất demo chưa phải đối soát nhập-xuất-tồn đầy đủ |
-| S09 / S10 | Xem cảnh báo và đề xuất riêng kho | Moving Average tại kho, không phải pooled ML |
+## Kết quả xác minh
 
-## Trước khi bảo vệ
-1. Cài Python 3.12 + Streamlit, kiểm thử từng trang trên máy Windows.
-2. Cô xác nhận phạm vi 100 SKU ML và dự báo gộp; thảo luận yêu cầu danh mục độc lập, cảnh báo dư hàng và báo cáo nhập-xuất-tồn đầy đủ.
-3. Cải thiện ML trên Validation / thiết kế tập kiểm thử mới nếu thử nghiệm lại sau khi xem Test. Không chọn mô hình vì kết quả Test tốt.
-4. Kiểm tra độ bao phủ tồn kho, bổ sung data dictionary và nguồn gốc dataset.
-5. Chốt mô hình, chính sách, giả định và báo cáo đúng số liệu; không khẳng định ML tốt hơn khi không có bằng chứng.
+- **34 pytest đạt**, không skip trong môi trường có đầy đủ dữ liệu local.
+- AppTest kiểm tra đăng nhập, quyền và 8 trang Quản lý/5 trang Nhân viên; thêm kiểm tra danh mục, state form, bộ dự báo nâng cấp và ba kịch bản mô phỏng.
+- Chromium chạy **20 kiểm tra**, gồm 13 lượt trang, bốn mục Quản trị, staff lập phiếu → manager duyệt → kiểm tra tồn/ledger, đăng nhập mobile và phím Tab; không có page error. Phép ghi dùng bản sao demo tạm.
+- mypy kiểm tra năm file giao diện đạt; compileall app/src/tests/scripts đạt; pip check không có phụ thuộc hỏng.
+- Clone local sạch của branch nâng cấp: tạo virtualenv mới, cài requirements-lock, bootstrap từ ZIP riêng, từ chối ghi đè, pytest/type-check và mở runtime Streamlit thành công. Commit và kết quả cụ thể nằm trong clone_verification.json; không giả định clone GitHub có sẵn ZIP/database.
+- SQLite hai database integrity_check=ok, foreign_key_check không có vi phạm. Toàn bộ 15 file kết quả/mô hình cũ và bảy bảng lịch sử/kết quả được đối chiếu với backup và giữ nguyên.
+
+Bằng chứng: [báo cáo phase](docs/PHASE_REPORT.md), [pytest và kiểm tra cuối](results/final_verification.json), [browser](results/browser_verification.json), [clone](results/clone_verification.json), [bảo toàn dữ liệu](results/preservation_verification.json).
+
+## Đối chiếu yêu cầu
+
+| Yêu cầu | Triển khai / phạm vi đã kiểm tra |
+|---|---|
+| AI1 / M11 / M12 | Giữ 100 SKU Train, ba phương pháp, 7/14/30 ngày, chart actual/forecast, MAE/RMSE/WAPE/Bias; so direct/recursive và lưu mô hình/cấu hình/biểu đồ |
+| Chống leakage | Feature trước origin, nhãn direct kết thúc trong Train; không refit bằng Test; test thay tương lai không làm đổi Train; tái lập lựa chọn SKU từ Train |
+| Minh bạch Test | Đánh dấu mọi nâng cấp sau khi Test cũ đã được quan sát; chọn bằng Validation; không tuyên bố holdout mới |
+| AI2 / M14 / S09 | Quy tắc rủi ro, thời điểm thiếu theo cumulative forecast; dữ liệu chưa đủ được ghi rõ. Không có classifier stockout thật hoặc push notification |
+| AI3 / M13 / S10 | Safety Stock, ROP, Order-up-to, ngày đặt theo ROP, incoming trong công thức/mô phỏng; nhà cung cấp có Lead Time giả định. UI không có đơn mua thật |
+| AI4 | ABC, chậm bán, bất thường và turnover proxy; không tuyên bố tuổi hàng hoặc vòng quay chính xác |
+| Min-Max và sensitivity | Hai chính sách; tồn đầu giả định 50/75/100%; đủ sáu chỉ tiêu chi phí/fill/tồn; 27/100 SKU đủ điều kiện, lý do loại minh bạch |
+| M01 / S01 | PBKDF2, hai role, kiểm tra role/kho tại nghiệp vụ và giao diện |
+| M02 / S02 | Dashboard doanh thu/bán lịch sử và tồn demo đã biết theo phạm vi; cảnh báo ở trang riêng |
+| M03 / S03 | Thêm/sửa/tìm/xóa mềm sản phẩm; Nhân viên chỉ tra cứu |
+| M04 | CRUD nhóm, brand, ĐVT; rename cascade, chặn xóa mục được dùng, có ngừng hoạt động |
+| Nhà cung cấp | CRUD và Lead Time giả định 1–365 ngày; vượt phạm vi dự báo thì không tạo đề xuất thiếu căn cứ |
+| M06 | Tạo/sửa quyền, kho, hoạt động và mật khẩu; không tự khóa/hạ quyền tài khoản đang dùng |
+| M07 / S06 / S07 | Kiểm kê COUNT số thực tế qua phiếu duyệt; tồn chưa biết giữ NULL đến khi đếm |
+| M08 / S04 | Phiếu nhập pending/approved/rejected; pending chưa làm thay đổi tồn |
+| M09 / S05 | Xuất/điều chuyển, không xuất âm/duyệt lặp, rollback lỗi; lịch sử và ledger cả kho nguồn/nhận |
+| M15 / S08 | Doanh thu/bán/trả hàng, nhập–xuất–tồn từ mốc migration, đối soát và CSV; không có chứng từ kho gốc |
+| Toàn vẹn / tách dữ liệu | FK/CHECK trong demo.db; lịch sử retail.db attach read-only; metadata Train lấy raw, không lấy catalog demo |
+| Giao diện | Tám nhóm Quản lý, năm nhóm Nhân viên; module UI một tầng; tiếng Việt, Plotly, KPI, nhãn rõ lịch sử/gộp/cửa hàng |
+| Tài liệu | README, requirements/lock, Data Dictionary, ERD, Use Case, hướng dẫn sử dụng/bảo vệ và báo cáo từng phase |
+
+## Kết luận thực nghiệm
+
+Moving Average vẫn được chọn bằng WAPE Validation cho cả ba horizon. WAPE Validation 7/14/30 ngày: 81,86/83,54/106,13%; Test mô tả: 73,87/68,49/74,08%. RF có RMSE 7 ngày thấp hơn MA nhưng WAPE cao hơn. Direct cải thiện một số horizon so với recursive của cùng ML nhưng không thắng MA theo tiêu chí chọn.
+
+Trong 100 SKU, 27 SKU đủ mô phỏng, 67 không đạt coverage, 3 chưa biết tồn và 3 thiếu vốn dương (lý do ưu tiên). Báo cáo cả Order-up-to/Min-Max trên dự báo gốc và nâng cấp, không lựa chọn tham số theo chi phí Test. Chi phí chỉ dưới giả định, không phải chi phí doanh nghiệp thực tế.
+
+## Giới hạn còn lại
+
+- Nguồn gốc/giấy phép/tiền tệ dataset chưa xác minh; ZIP/database không được đưa vào Git. Cần cung cấp ZIP riêng khi cài clone mới.
+- Dự báo lượng bán quan sát, không quan sát nhu cầu mất do hết hàng. ML gộp chỉ 100 SKU, cửa hàng dùng MA28. Dự báo lịch sử từ 25/04/2026, không phải dự báo theo ngày hiện tại.
+- Test đã được xem; chưa có holdout thời gian mới. Sai số cao, không đảm bảo ML có lợi hơn baseline.
+- Mô phỏng theo tuần, chỉ bốn tuần tính std; coverage ≥80% chưa phải tồn toàn bộ. Không mua hàng, backorder hoặc định giá pipeline cuối kỳ; tồn bình quân là tồn cuối tuần bình quân.
+- Phiếu đơn SKU; báo cáo demo từ mốc migration, chưa lọc khoảng ngày tùy ý. FK vật lý tập trung ở demo, fact lịch sử cũ audit tham chiếu. Không ERP/đơn mua thật/thông báo đẩy/lô/hạn sử dụng.
+- Kiểm tra browser trên Chromium desktop và login mobile; chưa kiểm thử mọi trang trên mọi trình duyệt/thiết bị, không chứng nhận WCAG.
+- Thay đổi nằm trong branch và commit local; chưa push/deploy. Phạm vi và kết quả vẫn cần giảng viên xác nhận khi nghiệm thu.
