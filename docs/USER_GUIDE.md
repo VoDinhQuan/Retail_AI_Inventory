@@ -34,3 +34,13 @@ Cài đặt theo README. Dùng localhost; hai tài khoản mẫu manager / Manag
 - Tồn đầu 50/75/100% là giả định (làm tròn xuống đơn vị nguyên), không phải số đo mới. 27/100 SKU đủ điều kiện không đại diện toàn ngành.
 
 Giới hạn hiện tại: phiếu đơn SKU, báo cáo demo toàn kỳ từ migration, không đơn mua thật, không ERP/thông báo đẩy, không quản lý lô/hạn sử dụng. Tiền tệ và quyền phân phối dataset chưa xác minh. Giao diện dùng widget native, có mô tả biểu đồ/bảng và nhãn; không tuyên bố chứng nhận WCAG.
+
+## Các điểm đã chỉnh ở bản final-polish
+
+- Dashboard dùng đúng SKU/cửa hàng trong scope, ghi riêng doanh thu/bán lịch sử và tồn demo. Số cảnh báo nhanh dùng Lead Time nhà cung cấp, review 7 ngày, buffer 25%; thay tham số kịch bản ở trang cảnh báo không thay dữ liệu cấu hình.
+- Trang sản phẩm có bộ lọc ngành hàng/danh mục/tồn/active. Cửa hàng chỉ liệt kê các cặp từng ghi nhận; không tìm thấy SKU chưa từng có không có nghĩa tồn 0. Xem phần mở rộng để phân biệt lịch sử bán/tồn/snapshot.
+- Cảnh báo không bỏ hàng chậm bán hoặc thiếu lịch sử. Lọc rủi ro Cao/Trung bình để xử lý trước; lọc Chưa đánh giá để kiểm kê/kiểm tra dữ liệu. Đổi nhà cung cấp hoặc Lead cấu hình sẽ nạp đúng slider. Không nhập thêm SKU ngừng kinh doanh.
+- Dự báo nâng cấp chọn strategy và split, xem backtest từng SKU: trục y là tổng horizon, trục x là origin. Không xem đường này như lượng bán theo từng ngày. Tổng ở đầu phần nâng cấp lấy đúng backtest đang lọc.
+- Khi chưa chạm ROP, lượng đề xuất là 0; khoảng bù mục tiêu chỉ để tham khảo. Stockout day và order_in_days đều tính từ origin lịch sử, không phải lịch hiện tại.
+- Phiếu tạo trước khi SKU ngừng kinh doanh sẽ không được duyệt; Quản lý có thể từ chối. Kiểm kê một SKU inactive cần kiểm tra và kích hoạt lại theo quyết định nghiệp vụ.
+- Báo cáo có riêng nhập/xuất ngoài và điều chuyển vào/ra. Không trình bày tổng điều chuyển nội bộ như hàng mua mới.

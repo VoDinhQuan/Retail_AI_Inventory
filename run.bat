@@ -14,6 +14,6 @@ if not exist data\demo.db (
     .venv\Scripts\python.exe -m src.database --create-demo
     if errorlevel 1 goto :fail
 )
-.venv\Scripts\python.exe -m streamlit run app.py
+.venv\Scripts\python.exe -m streamlit run app.py --server.address=127.0.0.1
 :fail
 pause

@@ -102,3 +102,59 @@ flowchart LR
 ```
 
 Phiếu có vòng đời pending → approved hoặc rejected. Quản lý duyệt trong một `BEGIN IMMEDIATE`: kiểm tra pending, tồn nguồn/nhận, cập nhật tồn, ledger và trạng thái trong một transaction. Lỗi sẽ rollback toàn bộ. Không cho xuất âm, điều chuyển cùng kho hoặc duyệt/từ chối lần hai. Điều chuyển xuất hiện trong lịch sử của cả kho nguồn và kho nhận.
+
+## Activity — duyệt phiếu
+
+```mermaid
+flowchart TD
+    A[Quản lý chọn phiếu] --> B[BEGIN IMMEDIATE]
+    B --> C{Tài khoản còn quyền manager?}
+    C -- Không --> X[Rollback và báo lỗi]
+    C -- Có --> D{Phiếu pending và SKU còn active?}
+    D -- Không --> X
+    D -- Có --> E{COUNT hay tồn nguồn đã biết?}
+    E -- Không --> X
+    E -- Có --> F{Tồn sau không âm và kho nhận hợp lệ?}
+    F -- Không --> X
+    F -- Có --> G[Cập nhật tồn nguồn và kho nhận nếu điều chuyển]
+    G --> H[Ghi ledger từng kho và trạng thái approved]
+    H --> I{Mọi câu lệnh thành công?}
+    I -- Không --> X
+    I -- Có --> J[Commit]
+```
+
+## Luồng dữ liệu và Machine Learning
+
+```mermaid
+flowchart LR
+    ZIP[ZIP gốc có SHA-256] --> V[Kiểm fingerprint và chất lượng]
+    V --> DB[retail.db lịch sử read-only]
+    DB --> T[Train: chọn cố định 100 SKU]
+    T --> F[Lag / rolling / sale ratio / calendar / category Train]
+    F --> M[MA / RF / LightGBM]
+    M --> VAL[Validation chọn bằng WAPE]
+    VAL --> TEST[Test chỉ mô tả: đã được quan sát]
+    TEST --> ART[Mô hình / backtest / metrics / config / snapshot]
+    ART --> SIM[27 SKU: mô phỏng tuần hai chính sách]
+    DB --> UI[Streamlit / Plotly]
+    DEMO[demo.db nghiệp vụ] --> UI
+    UI --> DEMO
+```
+
+Direct H ngày chỉ fit nhãn kết thúc trong Train. Recursive nối dự báo của chính mô hình vào lịch sử; không chèn actual trong horizon. Audit cuối phát lại toàn bộ 31.200 dòng backtest và 9.000 dự báo ngày gốc bằng các model đã lưu, không fit thêm. Source snapshots và kết quả cũ giữ nguyên dù source đang chạy được định dạng lại.
+
+## Quy trình mô phỏng tuần
+
+```mermaid
+flowchart LR
+    R[Nhận đơn đến hạn đầu tuần] --> P[Tính on-hand + pipeline]
+    P --> O[Order-up-to hoặc Min-Max]
+    O --> Q[Đặt đơn đến đầu tuần t+L]
+    Q --> D[Phát sinh lượng bán quan sát]
+    D --> S[Đáp ứng tối đa on-hand; phần thiếu là lost sales]
+    S --> C[Holding trên tồn cuối tuần + shortage + ordering]
+    C --> N[Tuần tiếp theo / báo cáo terminal incoming]
+    N --> R
+```
+
+Inventory Position và Lead Time trong mô phỏng tính theo tuần; recommendation trên giao diện dùng đường dự báo theo ngày và Lead Time ngày. Điều chuyển trong nghiệp vụ không phải đơn mua hàng của mô phỏng.

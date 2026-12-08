@@ -1,0 +1,76 @@
+{
+  "sources": {
+    "Retail Transactions and Stocks Data/retail_sales_ml_apl.csv": {
+      "rows": 125751,
+      "duplicates": 0,
+      "missing": {
+        "Transaction Date": 0,
+        "Sales Type": 0,
+        "Is Return": 0,
+        "Reason of Return": 125751,
+        "Supplier": 0,
+        "Product No": 0,
+        "Product Description": 0,
+        "Product Division": 0,
+        "Product Category": 0,
+        "Product Subcategory": 0,
+        "Product Segment": 0,
+        "Store": 0,
+        "Sales Channel": 0,
+        "Qty Sold": 0,
+        "Sales Amount": 0,
+        "Cogs": 0,
+        "Number of Transactions": 0
+      }
+    },
+    "Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv": {
+      "rows": 284755,
+      "duplicates": 0,
+      "missing": {
+        "Start Date": 0,
+        "End Date": 0,
+        "Stock Status": 0,
+        "Supplier": 0,
+        "Product No": 0,
+        "Product Description": 0,
+        "Product Division": 0,
+        "Product Category": 0,
+        "Product Subcategory": 0,
+        "Product Segment": 0,
+        "Store": 0,
+        "Store Type": 0,
+        "Sales Channel": 0,
+        "Qty on hand": 0,
+        "Stocks Selling Amount": 0,
+        "Cost of Stocks": 0,
+        "Stock Unit Selling Price": 0,
+        "Stock Unit Cost Price": 0
+      }
+    }
+  },
+  "raw_db_columns_equal": true,
+  "products": 2326,
+  "stores": 40,
+  "suppliers": 30,
+  "pairs": 63556,
+  "date_min": "2025-06-01",
+  "date_max": "2026-04-24",
+  "raw_zero_stock": 13869,
+  "negative_stock": 1380,
+  "nonpositive_unit_cost": 13894,
+  "negative_unit_price": 0,
+  "return_rows": 7491,
+  "open_intervals": 22701,
+  "invalid_intervals": 0,
+  "overlap_intervals": 0,
+  "gap_intervals": 8607,
+  "gap_days": 299671,
+  "totals": {
+    "gross_sales": 124542.0,
+    "returns": 7547.0,
+    "net_sales": 116995.0,
+    "revenue": 10482110.25,
+    "cogs": 5847751.0999,
+    "gross_profit": 4634359.1501
+  }
+}

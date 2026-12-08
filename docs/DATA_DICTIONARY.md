@@ -64,3 +64,15 @@ Có 8.607 khoảng trống giữa các khoảng tồn liên tiếp, tương ứn
 Brand/ĐVT `Unknown`/`unit` là giá trị demo vì nguồn không cung cấp hai thuộc tính này. Nhà cung cấp mặc định Lead Time 7 ngày là **giả định**, có thể quản lý riêng 1–365 ngày. Không tạo đơn mua thật hoặc tự cộng đơn mua vào incoming. Phiếu pending chưa làm thay đổi tồn.
 
 Sổ kho bắt đầu tại migration v1: `stock_opening` là mốc đối soát; mỗi phiếu approved có dòng ledger cho từng kho bị ảnh hưởng. Kiểm kê kho chưa biết có `before_qty=NULL`, `delta=NULL`; không thể giả vờ biết tồn đầu để cân đối. Thời gian phiếu SQLite lưu UTC. Báo cáo demo hiện dùng toàn kỳ từ mốc migration, chưa có lọc khoảng ngày tùy ý.
+
+## Rà soát cuối — fingerprint và phạm vi
+
+`data/source_manifest.json` ghi hash ZIP và các CSV gốc dùng khi bootstrap. Bootstrap/experiment kiểm tra trước khi tạo output, không ghép dataset khác với kết quả cũ. ZIP nguồn đã kiểm tra: `f65cb8ace7d2d7864986dde91ae658311cd334e5d6c742d3a9f9f8bfc9675480`.
+
+`results/final_polish/dictionary_examples.csv` bổ sung kiểu, ví dụ thực đọc từ nguồn, missing và distinct cho từng cột; bảng trên giải thích ý nghĩa, cách dùng và bất thường. `store_coverage.csv` đối chiếu từng cửa hàng: SKU từng ghi nhận, có bán, có tồn lịch sử, snapshot tại 24/04, snapshot 0, chưa biết snapshot và số SKU toàn hệ thống chưa từng ghi nhận tại cửa hàng. Không lưu tích Descartes SKU × store.
+
+Trạng thái sản phẩm UI dựa trên union `store_products` đã ghi nhận và `operational_stock` đã xác lập. Một SKU chưa từng có tại cửa hàng không xuất hiện như tồn 0/chưa biết trong mặc định cửa hàng. SKU demo chưa gắn kho xuất hiện tại danh mục toàn hệ thống với kho và tồn NULL; sau COUNT mới có cặp kho vận hành.
+
+Nhập–xuất–tồn có thêm `external_received`, `external_issued`, `transfer_received`, `transfer_issued`. `received`/`issued` cũ vẫn là tổng vào/ra (gồm điều chuyển) để đối soát từng kho. Toàn hệ thống chỉ tính external_received là nhập mới; điều chuyển vào/ra phải bù nhau. Không cộng snapshot nhiều ngày để tính tồn hiện tại.
+
+`replenishment_gap` là chênh lệch từ inventory position đến target; `order` chỉ đề xuất khi đã chạm ROP. SKU inactive luôn order=0; tồn chưa biết/dự báo thiếu/Lead+Review quá 30 ngày giữ order trống. Sản phẩm còn tồn mà không bán 28 ngày vẫn được hiển thị để kiểm tra, không coi là an toàn mặc định.

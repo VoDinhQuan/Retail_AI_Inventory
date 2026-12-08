@@ -1,0 +1,15 @@
+{
+  "results/inventory_v1": {
+    "skus": 27,
+    "rows": 3402,
+    "summary_rows": 18,
+    "flow_cost_arrival_checks": "passed"
+  },
+  "results/inventory_graduation_v1": {
+    "skus": 27,
+    "rows": 5670,
+    "summary_rows": 30,
+    "flow_cost_arrival_checks": "passed"
+  },
+  "sensitivity_rows_recomputed": 12
+}

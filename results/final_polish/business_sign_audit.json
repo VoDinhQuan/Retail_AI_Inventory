@@ -1,0 +1,19 @@
+{
+  "return_qty": {
+    "min": -3.0,
+    "max": -1.0,
+    "sum": -7547.0
+  },
+  "return_revenue": {
+    "min": -380.0,
+    "max": -4.99,
+    "sum": -733571.01
+  },
+  "return_cogs": {
+    "min": -192.28,
+    "max": -3.9,
+    "sum": -407775.725
+  },
+  "nonreturn_negative_revenue": 0,
+  "return_positive_revenue": 0
+}

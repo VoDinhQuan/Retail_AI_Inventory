@@ -1,0 +1,36 @@
+source,column,dtype,example,missing,distinct
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Transaction Date,object,2025-09-01,0,326
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Sales Type,object,Full Price,0,5
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Is Return,int64,0,0,2
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Reason of Return,float64,,125751,0
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Supplier,object,Vendor 0169,0,30
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Product No,object,PROD-139867,0,2326
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Product Description,object,PROD-100449 SEG-500065 Scholar Footwear Trailblazer Equilibrium,0,2313
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Product Division,object,Scholar Footwear,0,3
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Product Category,object,Scholar Footwear Trailblazer,0,27
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Product Subcategory,object,Scholar Footwear Trailblazer Equilibrium,0,51
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Product Segment,object,SEG-500065 Scholar Footwear Trailblazer Equilibrium,0,600
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Store,object,STR-1006,0,40
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Sales Channel,object,Channel Alpha,0,1
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Qty Sold,float64,1.0,0,18
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Sales Amount,float64,115.0,0,996
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Cogs,float64,52.31,0,4992
+Retail Transactions and Stocks Data/retail_sales_ml_apl.csv,Number of Transactions,int64,1,0,14
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Start Date,object,2025-08-07,0,328
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,End Date,object,2025-10-18,0,328
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Stock Status,object,Full Price,0,5
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Supplier,object,Vendor 0255,0,30
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Product No,object,PROD-159369,0,2326
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Product Description,object,PROD-103395 SEG-500461 Scholar Footwear Canvas Styles Drifter,0,2313
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Product Division,object,Scholar Footwear,0,3
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Product Category,object,Scholar Footwear Canvas Styles,0,27
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Product Subcategory,object,Scholar Footwear Canvas Styles Drifter,0,51
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Product Segment,object,SEG-500461 Scholar Footwear Canvas Styles Drifter,0,600
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Store,object,STR-1010,0,40
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Store Type,object,Retail Storefront,0,1
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Sales Channel,object,Channel Alpha,0,1
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Qty on hand,int64,1,0,38
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Stocks Selling Amount,float64,55.0,0,633
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Cost of Stocks,float64,24.75,0,20554
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Stock Unit Selling Price,float64,55.0,0,80
+Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv,Stock Unit Cost Price,float64,24.75,0,16137

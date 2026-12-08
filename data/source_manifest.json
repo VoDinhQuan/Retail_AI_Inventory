@@ -1,0 +1,9 @@
+{
+  "data/raw/dataset.zip": "f65cb8ace7d2d7864986dde91ae658311cd334e5d6c742d3a9f9f8bfc9675480",
+  "results/forecast.csv": "14fa36d7a7925f91c4097f80b098d5b39bca91d850c971c8df49910331345b90",
+  "results/metrics.csv": "eb9f6c599a17d141a4faf54cfefb18f96a27fae661a924760a87a7a5571e82df",
+  "results/backtest.csv": "1798f1f4381bbccd9e833a0fce97bc4068b30b6af337334cab56a03440ebed9f",
+  "results/simulation.csv": "daa5e965b8ae282a99a1eeaefc3e7f28989cae8f715dbdf0bbdb198bf8fa3871",
+  "results/analytics.csv": "5d8ad3251f0a62ec826c9bc3c8e482c26d5692336f060b327d4f3f4fe031b95f",
+  "results/selected.csv": "fd44986311fb827b2a4c250219c7d9bbe21c4ee4da455ce6612a38afad75fcd4"
+}

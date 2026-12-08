@@ -1,3 +1,4 @@
+# Python 3.12. Use requirements-lock.txt for the verified exact environment.
 pandas>=2.2,<3
 numpy>=1.26,<2.4
 scikit-learn>=1.5,<1.9

@@ -1,78 +1,145 @@
 """Real Streamlit script tests against a disposable operational database."""
+
 from pathlib import Path
 import shutil
 import pytest
 from streamlit.testing.v1 import AppTest
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
-def app(monkeypatch,tmp_path):
-    if not (ROOT/'data/demo.db').exists(): pytest.skip('Requires local data bundle and initialized demo database')
-    shutil.copy2(ROOT/'data/demo.db',tmp_path/'demo.db')
+def app(monkeypatch, tmp_path):
+    if not (ROOT / "data/demo.db").exists():
+        pytest.skip("Requires local data bundle and initialized demo database")
+    shutil.copy2(ROOT / "data/demo.db", tmp_path / "demo.db")
     # Connect attaches historical facts read-only alongside the disposable demo.
-    (tmp_path/'retail.db').hardlink_to(ROOT/'data/retail.db')
-    monkeypatch.setenv('RETAIL_DB',str(tmp_path/'demo.db'))
-    return AppTest.from_file(str(ROOT/'app.py'),default_timeout=30)
+    (tmp_path / "retail.db").hardlink_to(ROOT / "data/retail.db")
+    monkeypatch.setenv("RETAIL_DB", str(tmp_path / "demo.db"))
+    return AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
 
 
-@pytest.mark.parametrize('username,password',[('manager','Manager123!'),('staff','Staff123!')])
-def test_login_and_every_allowed_page(app,username,password):
+@pytest.mark.parametrize(
+    "username,password", [("manager", "Manager123!"), ("staff", "Staff123!")]
+)
+def test_login_and_every_allowed_page(app, username, password):
     app.run()
     assert not app.exception
-    app.text_input(key='login_username').set_value(username)
-    app.text_input(key='login_password').set_value(password)
-    app.button(key='login_submit').click().run()
+    app.text_input(key="login_username").set_value(username)
+    app.text_input(key="login_password").set_value(password)
+    app.button(key="login_submit").click().run()
     assert not app.exception
-    options=list(app.radio(key='navigation').options)
-    assert len(options)==(8 if username=='manager' else 5)
+    options = list(app.radio(key="navigation").options)
+    assert len(options) == (8 if username == "manager" else 5)
     for page in options:
-        app.radio(key='navigation').set_value(page).run()
-        assert not app.exception, (page,[e.message for e in app.exception])
-        assert not app.error, (page,[e.value for e in app.error])
-    app.button(key='logout').click().run()
+        app.radio(key="navigation").set_value(page).run()
+        assert not app.exception, (page, [e.message for e in app.exception])
+        assert not app.error, (page, [e.value for e in app.error])
+    app.button(key="logout").click().run()
     assert not app.exception
-    assert app.text_input(key='login_username')
+    assert app.text_input(key="login_username")
 
 
 def test_invalid_login(app):
     app.run()
-    app.text_input(key='login_username').set_value('manager')
-    app.text_input(key='login_password').set_value('incorrect')
-    app.button(key='login_submit').click().run()
+    app.text_input(key="login_username").set_value("manager")
+    app.text_input(key="login_password").set_value("incorrect")
+    app.button(key="login_submit").click().run()
     assert app.error and not app.exception
 
 
 def test_catalog_crud_and_product_editor_selection(app):
-    app.session_state['user']='manager'
+    app.session_state["user"] = "manager"
     app.run()
-    app.radio(key='navigation').set_value('Quản trị').run()
-    selected=app.selectbox(key='admin_product').options[1]
-    app.selectbox(key='admin_product').set_value(selected).run()
-    assert app.text_input(key='product_'+selected+'_id').value==selected
-    app.selectbox(key='admin_product').set_value('Thêm mới').run()
-    assert app.text_input(key='product_new_id').value==''
-    app.segmented_control(key='admin_section').set_value('Danh mục').run()
-    app.text_input(key='catalog_categories_new_name').set_value('Acceptance category')
-    app.button(key='catalog_submit_categories').click().run()
+    app.radio(key="navigation").set_value("Quản trị").run()
+    selected = app.selectbox(key="admin_product").options[1]
+    app.selectbox(key="admin_product").set_value(selected).run()
+    assert app.text_input(key="product_" + selected + "_id").value == selected
+    app.selectbox(key="admin_product").set_value("Thêm mới").run()
+    assert app.text_input(key="product_new_id").value == ""
+    app.segmented_control(key="admin_section").set_value("Danh mục").run()
+    app.text_input(key="catalog_categories_new_name").set_value("Acceptance category")
+    app.button(key="catalog_submit_categories").click().run()
     assert not app.exception and not app.error
-    app.selectbox(key='catalog_selected_categories').set_value('Acceptance category').run()
-    app.button(key='catalog_delete_categories').click().run()
-    assert 'Acceptance category' not in app.selectbox(key='catalog_selected_categories').options
+    app.selectbox(key="catalog_selected_categories").set_value(
+        "Acceptance category"
+    ).run()
+    app.button(key="catalog_delete_categories").click().run()
+    assert (
+        "Acceptance category"
+        not in app.selectbox(key="catalog_selected_categories").options
+    )
 
 
 def test_new_forecast_and_inventory_results(app):
-    app.session_state['user']='manager'
+    app.session_state["user"] = "manager"
     app.run()
-    app.radio(key='navigation').set_value('Dự báo AI/ML').run()
-    app.selectbox(key='forecast_version').set_value('Nâng cấp sau khi đã xem Test').run()
-    for span in [7,14,30]:
-        app.selectbox(key='forecast_horizon').set_value(span).run()
+    app.radio(key="navigation").set_value("Dự báo AI/ML").run()
+    app.selectbox(key="forecast_version").set_value(
+        "Nâng cấp sau khi đã xem Test"
+    ).run()
+    for span in [7, 14, 30]:
+        app.selectbox(key="forecast_horizon").set_value(span).run()
         assert not app.exception and not app.error
         assert app.warning
-    app.radio(key='navigation').set_value('Thực nghiệm tồn kho').run()
-    app.selectbox(key='experiment_version').set_value('Dự báo nâng cấp direct / recursive').run()
-    for fraction in [.5,.75,1.]:
-        app.selectbox(key='experiment_fraction').set_value(fraction).run()
+    app.radio(key="navigation").set_value("Thực nghiệm tồn kho").run()
+    app.selectbox(key="experiment_version").set_value(
+        "Dự báo nâng cấp direct / recursive"
+    ).run()
+    for fraction in [0.5, 0.75, 1.0]:
+        app.selectbox(key="experiment_fraction").set_value(fraction).run()
         assert not app.exception and not app.error
+
+
+def test_store_filters_empty_results_and_supplier_lead_state(app):
+    import os
+    import sqlite3
+
+    app.session_state["user"] = "manager"
+    app.run()
+    app.selectbox(key="global_scope").set_value("STR-1006").run()
+    app.radio(key="navigation").set_value("Sản phẩm và tồn kho").run()
+    assert not app.exception
+    table = app.dataframe[0].value
+    assert table["Cửa hàng / kho"].eq("STR-1006").all()
+    assert table["Mã SKU"].nunique() < 2326
+    app.text_input(key="products_search").set_value("no such SKU xyz").run()
+    assert app.dataframe[0].value.empty and app.info and not app.exception
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
+        names = [
+            r[0]
+            for r in con.execute("SELECT name FROM suppliers ORDER BY name LIMIT 2")
+        ]
+        con.execute("UPDATE suppliers SET lead_days=3 WHERE name=?", (names[0],))
+        con.execute("UPDATE suppliers SET lead_days=14 WHERE name=?", (names[1],))
+    app.radio(key="navigation").set_value("Cảnh báo và đề xuất nhập hàng").run()
+    app.selectbox(key="alert_supplier").set_value(names[0]).run()
+    app.slider(key=f"alert_lead_{names[0]}_3").set_value(10).run()
+    app.selectbox(key="alert_supplier").set_value(names[1]).run()
+    assert app.slider(key=f"alert_lead_{names[1]}_14").value == 14
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
+        con.execute("UPDATE suppliers SET lead_days=31 WHERE name=?", (names[1],))
+    app.run()
+    assert app.slider(key=f"alert_lead_{names[1]}_31").value == 31
+    assert app.warning and not app.exception
+
+
+def test_role_change_and_disabled_account_during_session(app):
+    import os
+    import sqlite3
+
+    app.session_state["user"] = "manager"
+    app.run()
+    app.radio(key="navigation").set_value("Quản trị").run()
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
+        con.execute(
+            "UPDATE users SET role='staff',store_id='STR-1006' WHERE username='manager'"
+        )
+    app.run()
+    assert not app.exception
+    assert len(app.radio(key="navigation").options) == 5
+    assert "Quản trị" not in app.radio(key="navigation").options
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
+        con.execute("UPDATE users SET active=0 WHERE username='manager'")
+    app.run()
+    assert app.text_input(key="login_username") and not app.exception

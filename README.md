@@ -7,13 +7,13 @@
 ## Cài đặt từ clone mới
 
 ```powershell
-git clone https://github.com/VoDinhQuan/Retail_AI_Inventory.git
+git clone --branch graduation/final-polish https://github.com/VoDinhQuan/Retail_AI_Inventory.git
 cd Retail_AI_Inventory
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Branch nâng cấp: `graduation/retail-inventory-upgrade`. Cần có branch này trên remote nếu muốn clone trực tiếp từ GitHub; thay đổi local không tự được push. `requirements-lock.txt` ghi chính xác môi trường Windows/Python 3.12 đã kiểm thử, gồm công cụ phát triển; có thể dùng thay requirements.txt để tái lập.
+Branch chốt: `graduation/final-polish`, kế thừa `graduation/retail-inventory-upgrade` tại eae5fd5. Branch cần được chủ repository push lên remote trước khi clone bằng lệnh trên; agent không tự push. `requirements-lock.txt` ghi chính xác môi trường Windows/Python 3.12 đã kiểm thử, gồm công cụ phát triển; có thể dùng thay requirements.txt để tái lập.
 
 **ZIP và database không nằm trong Git.** Cần bản ZIP nguồn được cung cấp cho đồ án, đặt nguyên trạng tại `data/raw/dataset.zip`. Chưa xác minh giấy phép, doanh nghiệp hoặc tiền tệ; không tự tải từ URL suy đoán hay công khai dữ liệu. Clone mã nguồn đơn thuần chưa đủ tái lập dataset nếu thiếu ZIP.
 
@@ -24,6 +24,8 @@ Nếu chưa có database:
 ```
 
 Bootstrap đọc ZIP và CSV kết quả gốc đã lưu, tạo `data/retail.db` và `data/demo.db`; không huấn luyện hoặc ghi đè mô hình/kết quả cũ. Nếu đã có retail.db từ MVP nhưng chưa có demo.db:
+
+Bootstrap kiểm hash ZIP và CSV bằng `data/source_manifest.json` trước khi tạo DB. ZIP khác hoặc kết quả bị sửa sẽ bị từ chối; không ghép nguồn khác với mô hình/kết quả đã chốt.
 
 ```powershell
 .venv\Scripts\python.exe -m src.database --create-demo
@@ -80,6 +82,18 @@ UI test dùng bản sao demo tạm, lịch sử read-only. Browser check tự m�
 
 Bằng chứng đã chạy: [báo cáo từng phase](docs/PHASE_REPORT.md), [PROJECT_STATUS](PROJECT_STATUS.md), results/browser_verification.json và results/final_verification.json.
 
+Đợt rà soát cuối được ghi riêng tại [FINAL_REVIEW](docs/FINAL_REVIEW.md) và `results/final_polish/`; các bằng chứng gốc kể trên vẫn được giữ nguyên. Script browser/clone mới từ chối ghi đè bằng chứng đã có. Browser có thể dùng `--output results/final_polish/browser_run_2.json` cho một lượt kiểm tra mới.
+
+Audit độc lập không fit mô hình:
+
+```powershell
+.venv\Scripts\python.exe scripts/final_audit.py --section data --output results/my_readonly_audit
+.venv\Scripts\python.exe scripts/final_audit.py --section ml --output results/my_readonly_audit
+.venv\Scripts\python.exe scripts/final_audit.py --section inventory --output results/my_readonly_audit
+```
+
+Mỗi section chỉ ghi file kiểm chứng mới. `src.extra_analysis` cũng cần `--output` trỏ thư mục chưa có nếu muốn tái tạo turnover/sensitivity; không ghi đè kết quả cũ.
+
 ## Tài liệu và cấu trúc
 
 - [Data Dictionary và audit](docs/DATA_DICTIONARY.md).
@@ -88,5 +102,6 @@ Bằng chứng đã chạy: [báo cáo từng phase](docs/PHASE_REPORT.md), [PRO
 - src/pipeline.py, experiments.py: dữ liệu và dự báo; policy.py, inventory_experiments.py: chính sách và mô phỏng.
 - src/operations.py, database.py, bootstrap.py: nghiệp vụ, migration và khởi tạo an toàn.
 - app.py và src/ui_*.py: giao diện; tests/: kiểm thử.
+- src/reporting.py: phạm vi SKU–cửa hàng, chỉ số kinh doanh và trạng thái cảnh báo dùng chung.
 
 Giới hạn: phiếu đơn SKU; báo cáo demo từ mốc migration, chưa chọn khoảng ngày tùy ý; FK vật lý tập trung ở DB vận hành, fact lịch sử cũ được audit tham chiếu; không ERP/đơn mua thật/thông báo đẩy. Chưa xác minh quyền phân phối dataset hoặc tiền tệ. Đây là demo học thuật đã kiểm thử, không phải xác nhận nghiệm thu của giảng viên hoặc phần mềm vận hành doanh nghiệp.
