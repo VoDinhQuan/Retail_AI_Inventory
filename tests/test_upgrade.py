@@ -163,3 +163,16 @@ def test_operational_connection_cannot_write_history(tmp_path):
         with pytest.raises(sqlite3.OperationalError,match='readonly'):
             con.execute('INSERT INTO sales VALUES(99)')
     finally: con.close()
+
+
+def test_frozen_skus_selected_only_from_train():
+    from src.pipeline import ROOT,START,TRAIN_END
+    db=ROOT/'data/retail.db'
+    if not db.exists(): pytest.skip('Requires original local dataset')
+    with sqlite3.connect(f'{db.as_uri()}?mode=ro',uri=True) as con:
+        train=pd.read_sql_query('''SELECT s.product_id,s.date,s.gross_sales FROM sales s JOIN products p USING(product_id)
+        WHERE p.division='Scholar Footwear' AND s.gross_sales>0 AND s.date>=? AND s.date<?''',con,params=(str(START.date()),str((TRAIN_END+pd.Timedelta(days=1)).date())),parse_dates=['date'])
+    train['week']=train.date.dt.to_period('W-SUN')
+    rank=train.groupby('product_id').agg(weeks=('week','nunique'),units=('gross_sales','sum')).reset_index()
+    expected=rank[rank.weeks.ge(16)].sort_values(['weeks','units','product_id'],ascending=[False,False,True]).head(100).product_id.tolist()
+    assert expected==pd.read_csv(ROOT/'results/selected.csv').product_id.tolist()

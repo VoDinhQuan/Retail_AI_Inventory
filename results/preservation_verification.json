@@ -1,0 +1,38 @@
+{
+  "legacy_files_unchanged": {
+    "results\\analytics.csv": true,
+    "results\\audit.json": true,
+    "results\\backtest.csv": true,
+    "results\\environment.txt": true,
+    "results\\forecast.csv": true,
+    "results\\metrics.csv": true,
+    "results\\selected.csv": true,
+    "results\\sensitivity.csv": true,
+    "results\\simulation.csv": true,
+    "results\\simulation_summary.csv": true,
+    "results\\tests.txt": true,
+    "results\\test_daily.csv": true,
+    "results\\turnover.csv": true,
+    "models\\LightGBM.joblib": true,
+    "models\\Random_Forest.joblib": true
+  },
+  "historical_tables_unchanged": {
+    "sales": true,
+    "inventory": true,
+    "forecast": true,
+    "metrics": true,
+    "backtest": true,
+    "simulation": true,
+    "analytics": true
+  },
+  "sqlite": {
+    "retail": {
+      "integrity": "ok",
+      "foreign_key_violations": []
+    },
+    "demo": {
+      "integrity": "ok",
+      "foreign_key_violations": []
+    }
+  }
+}

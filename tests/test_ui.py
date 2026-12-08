@@ -60,3 +60,19 @@ def test_catalog_crud_and_product_editor_selection(app):
     app.selectbox(key='catalog_selected_categories').set_value('Acceptance category').run()
     app.button(key='catalog_delete_categories').click().run()
     assert 'Acceptance category' not in app.selectbox(key='catalog_selected_categories').options
+
+
+def test_new_forecast_and_inventory_results(app):
+    app.session_state['user']='manager'
+    app.run()
+    app.radio(key='navigation').set_value('Dự báo AI/ML').run()
+    app.selectbox(key='forecast_version').set_value('Nâng cấp sau khi đã xem Test').run()
+    for span in [7,14,30]:
+        app.selectbox(key='forecast_horizon').set_value(span).run()
+        assert not app.exception and not app.error
+        assert app.warning
+    app.radio(key='navigation').set_value('Thực nghiệm tồn kho').run()
+    app.selectbox(key='experiment_version').set_value('Dự báo nâng cấp direct / recursive').run()
+    for fraction in [.5,.75,1.]:
+        app.selectbox(key='experiment_fraction').set_value(fraction).run()
+        assert not app.exception and not app.error
