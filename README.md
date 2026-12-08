@@ -4,6 +4,8 @@
 
 Đồ án tốt nghiệp mức khá: Python 3.12, SQLite, Streamlit và Plotly. Giữ Moving Average, Random Forest, LightGBM. Dữ liệu đầy đủ 2.326 SKU / 40 cửa hàng; thực nghiệm 100 SKU được chọn từ Train.
 
+Giao diện Enterprise mới nằm trên nhánh local `ui/enterprise-final-redesign`, kế thừa bản chốt `e182125`. Xem [báo cáo UI/UX và ảnh trước–sau](docs/UI_REDESIGN.md). Đợt UI giữ nguyên nghiệp vụ, database, mô hình, kết quả nghiên cứu và 54 kiểm thử; chưa push hoặc merge vào nhánh chốt. Chạy giao diện bằng lệnh Streamlit bên dưới, không cần chạy `apply_retail_ui_redesign.py`.
+
 ## Cài đặt từ clone mới
 
 ```powershell

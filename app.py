@@ -8,12 +8,14 @@ from src.ui_common import Context, db_path
 from src.ui_inventory import overview, products, movements, reports
 from src.ui_analytics import forecasts, alerts, experiments
 from src.ui_admin import admin
+from src.ui_design import apply_theme, brand, login_hero, page_header
 
 st.set_page_config(
     page_title="Retail AI Inventory | Phân tích bán lẻ",
     page_icon=":material/inventory_2:",
     layout="wide",
 )
+apply_theme()
 if not db_path().is_file():
     st.error(
         "Chưa có database. Xem README để cài đặt; không tự tạo hoặc ghi đè database."
@@ -34,36 +36,36 @@ with closing(connect(db_path())) as con:
         )
         st.stop()
     if "user" not in st.session_state:
-        left, right = st.columns([3, 2])
-        with left:
-            st.title("Retail AI Inventory", icon=":material/inventory_2:")
-            st.subheader("Quản lý hàng hóa. Hiểu lượng bán. Chủ động tồn kho.")
-            st.caption("Đồ án tốt nghiệp • Retail Transactions and Stocks Data")
-            for label, value in [
-                ("Phạm vi dữ liệu", "2.326 SKU · 40 cửa hàng"),
-                ("Thực nghiệm dự báo", "100 SKU · 3 phương pháp · 7/14/30 ngày"),
-            ]:
-                st.metric(label, value, border=True)
-        with right:
-            with st.form("login"):
-                st.subheader("Đăng nhập hệ thống")
-                username = st.text_input("Tên đăng nhập", key="login_username")
-                password = st.text_input(
-                    "Mật khẩu", type="password", key="login_password"
+        with st.container(key="login_shell"):
+            left, right = st.columns([1.3, 1], gap="large", vertical_alignment="center")
+            with left:
+                login_hero()
+            with right, st.container(border=True, key="login_panel"):
+                st.badge(
+                    "Kết nối không gian làm việc", icon=":material/lock:", color="blue"
                 )
-                submitted = st.form_submit_button(
-                    "Đăng nhập", type="primary", width="stretch", key="login_submit"
+                with st.form("login", border=False):
+                    st.subheader("Đăng nhập hệ thống")
+                    st.caption(
+                        "Sử dụng tài khoản được cấp để truy cập không gian làm việc."
+                    )
+                    username = st.text_input("Tên đăng nhập", key="login_username")
+                    password = st.text_input(
+                        "Mật khẩu", type="password", key="login_password"
+                    )
+                    submitted = st.form_submit_button(
+                        "Đăng nhập", type="primary", width="stretch", key="login_submit"
+                    )
+                if submitted:
+                    result = auth(con, username, password)
+                    if result:
+                        st.session_state.user = result["username"]
+                        st.rerun()
+                    else:
+                        st.error("Thông tin đăng nhập không hợp lệ")
+                st.caption(
+                    "Tài khoản demo chỉ dùng trên localhost. Quản lý duyệt phiếu; Nhân viên thao tác trong kho được phân công."
                 )
-            if submitted:
-                result = auth(con, username, password)
-                if result:
-                    st.session_state.user = result["username"]
-                    st.rerun()
-                else:
-                    st.error("Thông tin đăng nhập không hợp lệ")
-            st.caption(
-                "Tài khoản demo chỉ dùng trên localhost. Quản lý duyệt phiếu; Nhân viên thao tác trong kho được phân công."
-            )
         st.stop()
     user = st.session_state.user
     try:
@@ -73,8 +75,7 @@ with closing(connect(db_path())) as con:
         st.rerun()
     manager = role == "manager"
     with st.sidebar:
-        st.title("Retail AI", icon=":material/inventory_2:")
-        st.caption("INVENTORY & ANALYTICS")
+        brand()
         st.badge(
             "Quản lý" if manager else "Nhân viên",
             icon=":material/person:",
@@ -116,14 +117,17 @@ with closing(connect(db_path())) as con:
     with st.sidebar:
         selected = st.radio("Chức năng", allowed, key="navigation")
         st.caption("Dữ liệu đến 24/04/2026 • Kho demo riêng")
-        if st.button("Đăng xuất", icon=":material/logout:", key="logout"):
+        if st.button(
+            "Đăng xuất", icon=":material/logout:", key="logout", width="stretch"
+        ):
             for key in list(st.session_state):
                 del st.session_state[key]
             st.rerun()
     render, icon = pages[selected]
-    st.title(selected, icon=f":material/{icon}:")
-    st.caption(
-        f"{'Toàn hệ thống' if ctx.store is None else ctx.store} · Lịch sử đến 24/04/2026 · Tồn vận hành demo"
+    page_header(
+        selected,
+        icon,
+        None if selected in ("Dự báo AI/ML", "Thực nghiệm tồn kho") else ctx.store,
     )
     if "notice" in st.session_state:
         st.success(st.session_state["notice"])

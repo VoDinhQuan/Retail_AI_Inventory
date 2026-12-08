@@ -4,6 +4,8 @@ Cập nhật 08/12/2026 — branch `graduation/final-polish`. Đã rà soát Pha
 
 ## Kết quả xác minh
 
+**Bổ sung UI/UX ngày 08/12/2026:** nhánh local `ui/enterprise-final-redesign` kế thừa `e182125`, chỉ nâng cấp trình bày. 54 pytest gốc đạt; browser trước/sau mỗi bản 39 lượt trang ở ba độ phân giải; workflow hai Actor 27/27 đạt. Giữ nguyên SHA-256 của 138 file được bảo vệ và 57 biểu thức widget key gốc. Xem [UI_REDESIGN](docs/UI_REDESIGN.md) để có phạm vi, ảnh trước–sau và bằng chứng. Các kết quả nghiệp vụ/nghiên cứu và giới hạn bên dưới vẫn thuộc phiên bản chốt; không push/merge tự động.
+
 - **54 pytest đạt**, không skip trong workspace và clone sạch có đầy đủ dữ liệu local.
 - AppTest kiểm tra đăng nhập, quyền và 8 trang Quản lý/5 trang Nhân viên; thêm kiểm tra danh mục, state form, bộ dự báo nâng cấp và ba kịch bản mô phỏng.
 - Chromium chạy **27 kiểm tra**, gồm 13 lượt trang, bốn mục Quản trị, nhập/duyệt, COUNT, xuất hết tồn, điều chuyển, đổi scope/tìm kiếm/Direct 14 ngày/supplier và tải CSV; không có page/console error. Phép ghi dùng bản sao demo tạm. Ảnh cuối đã chờ đủ nội dung tại docs/screenshots.

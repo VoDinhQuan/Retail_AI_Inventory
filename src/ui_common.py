@@ -174,12 +174,85 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
     }.items():
         if column in display:
             display[column] = display[column].replace(mapping)
+    from src.ui_design import status_style
+
+    display = display.rename(columns=labels)
+    status_columns = [
+        labels[column]
+        for column in ["status", "risk", "stock_state"]
+        if column in frame
+    ]
+    # Keep the complete global table. Large tables use native rendering instead
+    # of Pandas Styler, whose cell limit would otherwise hide valid records.
+    styled = (
+        display.style.map(status_style, subset=status_columns)
+        if status_columns
+        and display.size <= pd.get_option("styler.render.max_elements")
+        else display
+    )
     st.dataframe(
-        display.rename(columns=labels), hide_index=True, width="stretch", alt=caption
+        styled,
+        hide_index=True,
+        width="stretch",
+        alt=caption,
+        row_height=34,
+        column_config={
+            labels.get("description", "description"): st.column_config.TextColumn(
+                width="medium"
+            ),
+            labels.get("reason", "reason"): st.column_config.TextColumn(width="large"),
+            **{
+                labels.get(name, name): st.column_config.NumberColumn(format="%.0f")
+                for name in [
+                    "qty",
+                    "stock",
+                    "order",
+                    "safety",
+                    "rop",
+                    "target",
+                    "replenishment_gap",
+                    "lead_days",
+                    "review_days",
+                    "stockout_day",
+                    "order_in_days",
+                    "active",
+                ]
+                if name in frame
+            },
+            **{
+                labels.get(name, name): st.column_config.NumberColumn(format="%.2f")
+                for name in [
+                    "revenue",
+                    "cogs",
+                    "gross_profit",
+                    "gross_margin",
+                    "total_cost",
+                    "holding_cost",
+                    "shortage_cost",
+                    "ordering_cost",
+                    "cost",
+                    "stock_value",
+                    "unit_cost",
+                    "forecast",
+                    "MAE",
+                    "RMSE",
+                    "WAPE",
+                    "Bias",
+                    "fill_rate",
+                    "average_stock",
+                ]
+                if name in frame
+            },
+            **{
+                labels.get(name, name): st.column_config.NumberColumn(format="percent")
+                for name in ["coverage", "initial_fraction"]
+                if name in frame
+            },
+        },
     )
 
 
-def chart(fig, caption):
+def chart(fig, caption, height=390):
     if not fig.layout.title.text:
         fig.update_layout(title=caption)
     for trace in fig.data:
@@ -188,11 +261,20 @@ def chart(fig, caption):
         )
     fig.update_layout(
         template="plotly_white",
-        margin=dict(l=12, r=12, t=44, b=12),
-        font=dict(family="Arial", size=13),
+        margin=dict(l=22, r=20, t=55, b=25),
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        colorway=["#2563EB", "#0D9488", "#D97706", "#7C3AED", "#DC2626", "#64748B"],
+        font=dict(family="Segoe UI, Arial, sans-serif", size=13, color="#334155"),
+        title_font=dict(size=15, color="#0F172A"),
         legend_title_text="",
+        height=height,
+        legend=dict(orientation="h", y=-0.2, x=0),
     )
-    st.plotly_chart(fig, width="stretch", alt=caption)
+    fig.update_xaxes(gridcolor="#E2E8F0")
+    fig.update_yaxes(gridcolor="#E2E8F0")
+    with st.container(border=True, key=f"ui_card_chart_{caption}"):
+        st.plotly_chart(fig, width="stretch", alt=caption)
 
 
 def download(frame, name):

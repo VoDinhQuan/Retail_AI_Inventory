@@ -1,10 +1,14 @@
 import streamlit as st
 from src.operations import save_catalog, delete_catalog, save_product, save_user
 from src.ui_common import show, action
+from src.ui_design import section as section_header
 
 
 def admin(ctx):
     ctx.require_manager()
+    section_header(
+        "Không gian quản trị", "Thông tin hàng hóa, danh mục, nhà cung cấp và tài khoản"
+    )
     section = st.segmented_control(
         "Quản trị",
         ["Sản phẩm", "Danh mục", "Nhà cung cấp", "Tài khoản"],
@@ -29,30 +33,34 @@ def product_editor(ctx):
     existing = None if selected == "Thêm mới" else selected
     old = products.set_index("product_id").loc[existing].to_dict() if existing else {}
     prefix = "product_" + (existing or "new") + "_"
-    with st.form("product_form"):
-        pid = st.text_input(
+    with st.container(key="ui_card_product_form"), st.form("product_form"):
+        left, right = st.columns(2)
+        pid = left.text_input(
             "Mã SKU", existing or "", disabled=bool(existing), key=prefix + "id"
         )
-        desc = st.text_input(
+        desc = right.text_input(
             "Mô tả", old.get("description") or "", key=prefix + "description"
         )
-        division = st.text_input(
+        division = left.text_input(
             "Ngành hàng", old.get("division") or "", key=prefix + "division"
         )
         refs = {}
-        for table, column, label in [
-            ("categories", "category", "Danh mục"),
-            ("brands", "brand", "Thương hiệu"),
-            ("units", "unit", "Đơn vị tính"),
-            ("suppliers", "supplier", "Nhà cung cấp"),
-        ]:
+        reference_columns = st.columns(2)
+        for index, (table, column, label) in enumerate(
+            [
+                ("categories", "category", "Danh mục"),
+                ("brands", "brand", "Thương hiệu"),
+                ("units", "unit", "Đơn vị tính"),
+                ("suppliers", "supplier", "Nhà cung cấp"),
+            ]
+        ):
             options = ctx.query(
                 f"SELECT name FROM {table} WHERE active=1 ORDER BY name"
             ).name.tolist()
             previous = old.get(column)
             if previous and previous not in options:
                 options.append(previous)
-            refs[column] = st.selectbox(
+            refs[column] = reference_columns[index % 2].selectbox(
                 label,
                 options,
                 index=options.index(previous) if previous in options else 0,
@@ -100,7 +108,7 @@ def catalog_editor(ctx, suppliers=False):
     old = None if selected == "Thêm mới" else selected
     row = frame.set_index("name").loc[old].to_dict() if old else {}
     prefix = "catalog_" + table + "_" + (old or "new") + "_"
-    with st.form("catalog_form_" + table):
+    with st.container(key="ui_card_catalog_" + table), st.form("catalog_form_" + table):
         name = st.text_input("Tên", old or "", key=prefix + "name")
         active = st.checkbox(
             "Hoạt động", value=bool(row.get("active", 1)), key=prefix + "active"
@@ -148,26 +156,27 @@ def user_editor(ctx):
     stores = ctx.query(
         "SELECT store_id FROM stores ORDER BY store_id"
     ).store_id.tolist()
-    with st.form("user_form"):
-        name = st.text_input(
+    with st.container(key="ui_card_user_form"), st.form("user_form"):
+        left, right = st.columns(2)
+        name = left.text_input(
             "Tên tài khoản",
             target if old else "",
             disabled=bool(old),
             key=prefix + "name",
         )
-        password = st.text_input(
+        password = right.text_input(
             "Mật khẩu (để trống khi giữ mật khẩu cũ)",
             type="password",
             key=prefix + "password",
         )
-        role = st.selectbox(
+        role = left.selectbox(
             "Vai trò",
             ["staff", "manager"],
             index=1 if old.get("role") == "manager" else 0,
             format_func=lambda v: "Quản lý" if v == "manager" else "Nhân viên",
             key=prefix + "role",
         )
-        store = st.selectbox(
+        store = right.selectbox(
             "Kho phân công",
             stores,
             index=stores.index(old["store_id"]) if old.get("store_id") in stores else 0,

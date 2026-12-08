@@ -1,0 +1,944 @@
+{
+  "reference": "e18212511147cf54bce060875e93997d528eb2a6",
+  "before": {
+    "stage": "before",
+    "reference": "e182125",
+    "screenshots": "test-artifacts\\enterprise_ui\\before_1796738945586007300",
+    "viewports": [
+      [
+        1920,
+        1080
+      ],
+      [
+        1440,
+        900
+      ],
+      [
+        1366,
+        768
+      ]
+    ],
+    "checks": [
+      {
+        "actor": "manager",
+        "page": "Tổng quan",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_1_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_2_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_3_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Dự báo AI/ML",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_4_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_5_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Thực nghiệm tồn kho",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_6_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Báo cáo thống kê",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_7_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Quản trị",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_8_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Tổng quan",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_1_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_2_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_3_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_4_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Báo cáo thống kê",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_5_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Tổng quan",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_1_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_2_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_3_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Dự báo AI/ML",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_4_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_5_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Thực nghiệm tồn kho",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_6_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Báo cáo thống kê",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_7_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Quản trị",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_8_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Tổng quan",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_1_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_2_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_3_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_4_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Báo cáo thống kê",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_5_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Tổng quan",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_1_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_2_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_3_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Dự báo AI/ML",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_4_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_5_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Thực nghiệm tồn kho",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_6_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Báo cáo thống kê",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_7_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Quản trị",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_8_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Tổng quan",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_1_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_2_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_3_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_4_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Báo cáo thống kê",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_5_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      }
+    ],
+    "page_errors": [],
+    "console_errors": [],
+    "streamlit": "1.68.0",
+    "archived_screenshots": "docs/enterprise_ui/before"
+  },
+  "after": {
+    "stage": "after",
+    "reference": "working UI",
+    "screenshots": "test-artifacts\\enterprise_ui\\after_1796738412402369400",
+    "viewports": [
+      [
+        1920,
+        1080
+      ],
+      [
+        1440,
+        900
+      ],
+      [
+        1366,
+        768
+      ]
+    ],
+    "checks": [
+      {
+        "actor": "manager",
+        "page": "Tổng quan",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_1_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_2_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_3_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Dự báo AI/ML",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_4_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_5_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Thực nghiệm tồn kho",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_6_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Báo cáo thống kê",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_7_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Quản trị",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "manager_8_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Tổng quan",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_1_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_2_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_3_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_4_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Báo cáo thống kê",
+        "width": 1920,
+        "height": 1080,
+        "screenshot": "staff_5_1920.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Tổng quan",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_1_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_2_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_3_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Dự báo AI/ML",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_4_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_5_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Thực nghiệm tồn kho",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_6_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Báo cáo thống kê",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_7_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Quản trị",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "manager_8_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Tổng quan",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_1_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_2_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_3_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_4_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Báo cáo thống kê",
+        "width": 1440,
+        "height": 900,
+        "screenshot": "staff_5_1440.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Tổng quan",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_1_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_2_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_3_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Dự báo AI/ML",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_4_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_5_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Thực nghiệm tồn kho",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_6_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Báo cáo thống kê",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_7_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "manager",
+        "page": "Quản trị",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "manager_8_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Tổng quan",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_1_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Sản phẩm và tồn kho",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_2_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Nhập – xuất – kiểm kê",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_3_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_4_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      },
+      {
+        "actor": "staff",
+        "page": "Báo cáo thống kê",
+        "width": 1366,
+        "height": 768,
+        "screenshot": "staff_5_1366.png",
+        "document_overflow": false,
+        "status": "passed"
+      }
+    ],
+    "page_errors": [],
+    "console_errors": [],
+    "streamlit": "1.68.0",
+    "archived_screenshots": "docs/enterprise_ui/after"
+  },
+  "workflow": {
+    "checks": [
+      {
+        "check": "running_agent_api",
+        "status": "passed",
+        "streamlit": "1.68.0"
+      },
+      {
+        "check": "page",
+        "actor": "manager",
+        "page": "Tổng quan",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "manager",
+        "page": "Sản phẩm và tồn kho",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "manager",
+        "page": "Nhập – xuất – kiểm kê",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "manager",
+        "page": "Dự báo AI/ML",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "manager",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "manager",
+        "page": "Thực nghiệm tồn kho",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "manager",
+        "page": "Báo cáo thống kê",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "manager",
+        "page": "Quản trị",
+        "status": "passed"
+      },
+      {
+        "check": "admin_section",
+        "section": "Danh mục",
+        "status": "passed"
+      },
+      {
+        "check": "admin_section",
+        "section": "Nhà cung cấp",
+        "status": "passed"
+      },
+      {
+        "check": "admin_section",
+        "section": "Tài khoản",
+        "status": "passed"
+      },
+      {
+        "check": "admin_section",
+        "section": "Sản phẩm",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "staff",
+        "page": "Tổng quan",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "staff",
+        "page": "Sản phẩm và tồn kho",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "staff",
+        "page": "Nhập – xuất – kiểm kê",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "staff",
+        "page": "Cảnh báo và đề xuất nhập hàng",
+        "status": "passed"
+      },
+      {
+        "check": "page",
+        "actor": "staff",
+        "page": "Báo cáo thống kê",
+        "status": "passed"
+      },
+      {
+        "check": "staff_receipt_manager_approval",
+        "status": "passed"
+      },
+      {
+        "check": "count_posted",
+        "status": "passed"
+      },
+      {
+        "check": "full_stock_issue",
+        "status": "passed"
+      },
+      {
+        "check": "two_warehouse_transfer",
+        "status": "passed"
+      },
+      {
+        "check": "store_scope_and_product_search",
+        "status": "passed"
+      },
+      {
+        "check": "upgraded_direct_backtest_controls",
+        "status": "passed"
+      },
+      {
+        "check": "supplier_filter",
+        "status": "passed"
+      },
+      {
+        "check": "report_csv_download",
+        "status": "passed"
+      },
+      {
+        "check": "mobile_login_keyboard",
+        "status": "passed"
+      }
+    ],
+    "screenshots": "test-artifacts\\browser\\1796738499417338800",
+    "database": "disposable copy",
+    "browser": "Chromium",
+    "page_errors": [],
+    "console_errors": [],
+    "archived_screenshots": "docs/enterprise_ui/full"
+  },
+  "pytest": {
+    "passed": 54,
+    "skipped": 0,
+    "seconds": 46.63,
+    "log": "pytest.txt"
+  },
+  "protected_files": 138,
+  "existing_key_expressions": 57,
+  "existing_key_occurrences": 60,
+  "branch": "ui/enterprise-final-redesign",
+  "streamlit": "1.68.0",
+  "python": "3.12.10",
+  "no_training": true,
+  "static_checks": [
+    {
+      "command": "python -m mypy app.py src/ui_common.py src/ui_inventory.py src/ui_analytics.py src/ui_admin.py src/ui_design.py --follow-imports=silent --ignore-missing-imports",
+      "exit_code": 0,
+      "output": "Success: no issues found in 6 source files\r\n"
+    },
+    {
+      "command": "python -m black --check app.py src/ui_common.py src/ui_inventory.py src/ui_analytics.py src/ui_admin.py src/ui_design.py scripts/ui_review.py",
+      "exit_code": 0,
+      "output": "All done! \\u2728 \\U0001f370 \\u2728\r\n7 files would be left unchanged.\r\n"
+    },
+    {
+      "command": "python -m compileall -q app.py src scripts/ui_review.py",
+      "exit_code": 0,
+      "output": ""
+    }
+  ],
+  "ui_source_sha256": {
+    ".streamlit/config.toml": "e6d2f875ceb31f2b43e366e85a16a9ee907585a12fe4967b10b3102cdf33558d",
+    "app.py": "74693753d06a91e79415efc39c0c52fa3d35f057d962a930d7fc8352ee4c6a17",
+    "src/ui_admin.py": "8f1745c0fea5b737b169d33b6689cb2a8b63756f4b55e0ea3275b2ef9555a162",
+    "src/ui_analytics.py": "3bba9f8af7afe3146956a81221b769c6babfceb05f72fcd7d2d240e90968da6e",
+    "src/ui_common.py": "f382f2a0c6fe4f9fcc7103eeeefb9408524e5341ebacbe2e49c05ff881b71caf",
+    "src/ui_inventory.py": "d8a69b367f35b876c3339b6379037c8baaaa7dd33dac61ff831e3b74a49635d8",
+    "src/ui_design.py": "8b60a3da441fcd478ab24d763d245b3cb4aa014696f7d0177bd8596149fc66eb",
+    "scripts/ui_review.py": "18deb1939939e356f611c2c2b59b0a17441cade55b82a26b53fc63247f7d2f4a"
+  }
+}

@@ -2,6 +2,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 from src.ui_common import RES, show, chart, download, audit
+from src.ui_design import section
 
 
 def forecasts(ctx):
@@ -9,25 +10,32 @@ def forecasts(ctx):
     st.info(
         "100 SKU được chọn từ Train • dự báo gộp toàn hệ thống • lượng bán quan sát làm đại diện nhu cầu. Dự báo lịch sử bắt đầu 25/04/2026."
     )
-    version = st.selectbox(
-        "Bộ kết quả",
-        ["Kết quả gốc", "Nâng cấp sau khi đã xem Test"],
-        key="forecast_version",
+    section(
+        "Thiết lập phân tích",
+        "100 SKU toàn hệ thống · chọn bộ kết quả trước khi đọc biểu đồ",
     )
-    new = version != "Kết quả gốc"
-    frame = ctx.history("SELECT * FROM forecast")
-    c1, c2, c3 = st.columns(3)
-    pid = c1.selectbox(
-        "SKU thực nghiệm", sorted(frame.product_id.unique()), key="forecast_product"
-    )
-    methods = frame.model.unique().tolist()
-    model = c2.selectbox(
-        "Phương pháp",
-        methods,
-        index=methods.index(audit()["best_validation_7d"]),
-        key="forecast_model",
-    )
-    horizon = c3.selectbox("Khoảng dự báo (ngày)", [7, 14, 30], key="forecast_horizon")
+    with st.container(border=True, key="ui_card_forecast_filters"):
+        version = st.selectbox(
+            "Bộ kết quả",
+            ["Kết quả gốc", "Nâng cấp sau khi đã xem Test"],
+            key="forecast_version",
+        )
+        new = version != "Kết quả gốc"
+        frame = ctx.history("SELECT * FROM forecast")
+        c1, c2, c3 = st.columns(3)
+        pid = c1.selectbox(
+            "SKU thực nghiệm", sorted(frame.product_id.unique()), key="forecast_product"
+        )
+        methods = frame.model.unique().tolist()
+        model = c2.selectbox(
+            "Phương pháp",
+            methods,
+            index=methods.index(audit()["best_validation_7d"]),
+            key="forecast_model",
+        )
+        horizon = c3.selectbox(
+            "Khoảng dự báo (ngày)", [7, 14, 30], key="forecast_horizon"
+        )
     pred = (
         frame[frame.product_id.eq(pid) & frame.model.eq(model)]
         .sort_values("date")
@@ -166,27 +174,34 @@ def alerts(ctx):
     if suppliers.empty:
         st.info("Chưa có nhà cung cấp để thiết lập Lead Time.")
         return
-    supplier = st.selectbox(
-        "Nhà cung cấp (Lead Time giả định)",
-        suppliers.name.tolist(),
-        key="alert_supplier",
-    )
-    suggested = int(suppliers.set_index("name").loc[supplier, "lead_days"])
-    st.caption(f"Lead Time quản lý: {suggested} ngày (giả định).")
-    lead = st.slider(
-        "Lead Time kịch bản (ngày)",
-        1,
-        365,
-        suggested,
-        key=f"alert_lead_{supplier}_{suggested}",
-    )
-    review = st.slider("Chu kỳ kiểm tra (ngày)", 1, 30, 7, key="alert_review")
-    buffer = st.slider("Tồn an toàn (% nhu cầu bảo vệ)", 0, 100, 25, key="alert_buffer")
+    with st.container(border=True, key="ui_card_alert_filters"):
+        supplier = st.selectbox(
+            "Nhà cung cấp (Lead Time giả định)",
+            suppliers.name.tolist(),
+            key="alert_supplier",
+        )
+        suggested = int(suppliers.set_index("name").loc[supplier, "lead_days"])
+        st.caption(f"Lead Time quản lý: {suggested} ngày (giả định).")
+        lead_col, review_col, buffer_col = st.columns(3)
+        lead = lead_col.slider(
+            "Lead Time kịch bản (ngày)",
+            1,
+            365,
+            suggested,
+            key=f"alert_lead_{supplier}_{suggested}",
+        )
+        review = review_col.slider(
+            "Chu kỳ kiểm tra (ngày)", 1, 30, 7, key="alert_review"
+        )
+        buffer = buffer_col.slider(
+            "Tồn an toàn (% nhu cầu bảo vệ)", 0, 100, 25, key="alert_buffer"
+        )
     if lead + review > 30:
         st.warning("Lead Time + review vượt dự báo 30 ngày; không tự suy diễn đề xuất.")
     frame = alert_view(ctx.con, ctx.user, ctx.store, lead, review, buffer / 100)
     frame = frame[frame.supplier.eq(supplier)]
-    risk = st.selectbox(
+    risk_col, state_col = st.columns(2)
+    risk = risk_col.selectbox(
         "Lọc mức rủi ro",
         ["Tất cả", "Cao", "Trung bình", "Thấp", "Chưa đánh giá", "Cần kiểm tra"],
         key="alert_risk",
@@ -194,7 +209,7 @@ def alerts(ctx):
     if risk != "Tất cả":
         frame = frame[frame.risk.eq(risk)]
     states = ["Tất cả"] + sorted(frame.status.unique())
-    state = st.selectbox("Lọc tình trạng hàng", states, key="alert_status")
+    state = state_col.selectbox("Lọc tình trạng hàng", states, key="alert_status")
     if state != "Tất cả":
         frame = frame[frame.status.eq(state)]
     st.info(
@@ -217,32 +232,33 @@ def alerts(ctx):
 
 def experiments(ctx):
     ctx.require_manager()
-    version = st.selectbox(
-        "Nguồn dự báo mô phỏng",
-        ["Dự báo recursive gốc", "Dự báo nâng cấp direct / recursive"],
-        key="experiment_version",
-    )
-    folder = RES / (
-        "inventory_v1"
-        if version == "Dự báo recursive gốc"
-        else "inventory_graduation_v1"
-    )
-    config = folder / "config.json"
-    if not config.exists():
-        st.info("Chạy src.inventory_experiments để tạo kết quả.")
-        return
-    import json
+    with st.container(border=True, key="ui_card_experiment_filters"):
+        version = st.selectbox(
+            "Nguồn dự báo mô phỏng",
+            ["Dự báo recursive gốc", "Dự báo nâng cấp direct / recursive"],
+            key="experiment_version",
+        )
+        folder = RES / (
+            "inventory_v1"
+            if version == "Dự báo recursive gốc"
+            else "inventory_graduation_v1"
+        )
+        config = folder / "config.json"
+        if not config.exists():
+            st.info("Chạy src.inventory_experiments để tạo kết quả.")
+            return
+        import json
 
-    settings = json.loads(config.read_text())
-    st.info(
-        f"{settings['eligible_skus']}/100 SKU đủ điều kiện; mô phỏng kho gộp, lượng bán quan sát, Lead Time 1 tuần. Các mức tồn đầu là giả định."
-    )
-    fraction = st.selectbox(
-        "Tồn đầu so với mức ghi nhận",
-        [0.5, 0.75, 1.0],
-        format_func=lambda x: f"{x:.0%}",
-        key="experiment_fraction",
-    )
+        settings = json.loads(config.read_text())
+        st.info(
+            f"{settings['eligible_skus']}/100 SKU đủ điều kiện; mô phỏng kho gộp, lượng bán quan sát, Lead Time 1 tuần. Các mức tồn đầu là giả định."
+        )
+        fraction = st.selectbox(
+            "Tồn đầu so với mức ghi nhận",
+            [0.5, 0.75, 1.0],
+            format_func=lambda x: f"{x:.0%}",
+            key="experiment_fraction",
+        )
     all_results = pd.read_csv(folder / "summary.csv")
     result = all_results[all_results.initial_fraction.eq(fraction)]
     show(

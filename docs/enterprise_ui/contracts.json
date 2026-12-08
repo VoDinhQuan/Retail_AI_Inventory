@@ -1,0 +1,53 @@
+{
+  "widget_keys": {
+    "app.py": {
+      "original_keys": 6,
+      "original_occurrences": 6,
+      "preserved": true,
+      "new_keys": [
+        "'login_shell'",
+        "'login_panel'"
+      ]
+    },
+    "src/ui_admin.py": {
+      "original_keys": 19,
+      "original_occurrences": 22,
+      "preserved": true,
+      "new_keys": [
+        "'ui_card_product_form'",
+        "'ui_card_catalog_' + table",
+        "'ui_card_user_form'"
+      ]
+    },
+    "src/ui_analytics.py": {
+      "original_keys": 14,
+      "original_occurrences": 14,
+      "preserved": true,
+      "new_keys": [
+        "'ui_card_forecast_filters'",
+        "'ui_card_alert_filters'",
+        "'ui_card_experiment_filters'"
+      ]
+    },
+    "src/ui_common.py": {
+      "original_keys": 1,
+      "original_occurrences": 1,
+      "preserved": true,
+      "new_keys": [
+        "f'ui_card_chart_{caption}'"
+      ]
+    },
+    "src/ui_inventory.py": {
+      "original_keys": 17,
+      "original_occurrences": 17,
+      "preserved": true,
+      "new_keys": [
+        "'ui_card_coverage'",
+        "'ui_card_product_filters'",
+        "'ui_card_movement_form'"
+      ]
+    }
+  },
+  "protected_files": 138,
+  "changed_protected_files": []
+}
