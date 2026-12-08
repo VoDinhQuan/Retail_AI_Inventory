@@ -37,4 +37,79 @@ def approve(con,user,mid):
             dest=con.execute('SELECT qty FROM operational_stock WHERE product_id=? AND store_id=?',(p,d)).fetchone()
             if dest is None: raise ValueError('Kho nhận cần kiểm kê trước')
             con.execute('UPDATE operational_stock SET qty=? WHERE product_id=? AND store_id=?',(dest[0]+q,p,d))
+            if con.execute("SELECT 1 FROM sqlite_master WHERE name='stock_ledger'").fetchone():
+                con.execute('INSERT INTO stock_ledger(movement_id,product_id,store_id,before_qty,after_qty,delta) VALUES(?,?,?,?,?,?)',(mid,p,d,dest[0],dest[0]+q,q))
         con.execute('INSERT INTO operational_stock VALUES(?,?,?) ON CONFLICT(product_id,store_id) DO UPDATE SET qty=excluded.qty',(p,s,after));con.execute("UPDATE movements SET status='approved',approved_by=?,approved_at=CURRENT_TIMESTAMP,before_qty=?,after_qty=? WHERE id=?",(user,before,after,mid))
+        if con.execute("SELECT 1 FROM sqlite_master WHERE name='stock_ledger'").fetchone():
+            con.execute('INSERT INTO stock_ledger(movement_id,product_id,store_id,before_qty,after_qty,delta) VALUES(?,?,?,?,?,?)',(mid,p,s,before,after,after-before if before is not None else None))
+
+
+def reject(con, user, mid):
+    if actor(con,user)[0]!='manager':
+        raise ValueError('Chỉ quản lý được từ chối')
+    with con:
+        changed=con.execute("UPDATE movements SET status='rejected',approved_by=?,approved_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'",(user,mid)).rowcount
+        if changed!=1: raise ValueError('Phiếu không còn chờ duyệt')
+
+
+CATALOGS={'categories':'category','brands':'brand','units':'unit','suppliers':'supplier'}
+
+
+def save_catalog(con,user,table,name,old=None,active=True,lead_days=7):
+    if actor(con,user)[0]!='manager': raise ValueError('Chỉ quản lý được sửa danh mục')
+    if table not in CATALOGS: raise ValueError('Danh mục không hợp lệ')
+    name=name.strip()
+    if not name: raise ValueError('Tên không được trống')
+    if table=='suppliers' and (not isinstance(lead_days,int) or not 1<=lead_days<=365): raise ValueError('Lead Time từ 1 đến 365 ngày')
+    with con:
+        if old is None:
+            con.execute(f'INSERT INTO {table}(name,active) VALUES(?,?)',(name,int(active)))
+        else:
+            if con.execute(f'UPDATE {table} SET name=?,active=? WHERE name=?',(name,int(active),old)).rowcount!=1: raise ValueError('Không tìm thấy danh mục')
+        if table=='suppliers': con.execute('UPDATE suppliers SET lead_days=? WHERE name=?',(lead_days,name))
+
+
+def delete_catalog(con,user,table,name):
+    if actor(con,user)[0]!='manager' or table not in CATALOGS: raise ValueError('Không có quyền')
+    if con.execute(f'SELECT 1 FROM products WHERE {CATALOGS[table]}=?',(name,)).fetchone():
+        raise ValueError('Danh mục đang được dùng; hãy ngừng hoạt động để giữ lịch sử')
+    with con:
+        if con.execute(f'DELETE FROM {table} WHERE name=?',(name,)).rowcount!=1: raise ValueError('Không tìm thấy danh mục')
+
+
+def save_product(con,user,values,existing=None):
+    if actor(con,user)[0]!='manager': raise ValueError('Chỉ quản lý được sửa sản phẩm')
+    if not values.get('product_id','').strip() or not values.get('description','').strip(): raise ValueError('Thiếu mã hoặc mô tả')
+    for table,column in CATALOGS.items():
+        value=values.get(column)
+        if not value or not con.execute(f'SELECT 1 FROM {table} WHERE name=? AND active=1',(value,)).fetchone():
+            # Allow retaining an inactive historical reference, but not assigning a new one.
+            previous=con.execute(f'SELECT {column} FROM products WHERE product_id=?',(existing,)).fetchone() if existing else None
+            if not previous or previous[0]!=value: raise ValueError(f'Danh mục {column} chưa hoạt động')
+    columns=['description','division','category','brand','unit','supplier','active']
+    with con:
+        if existing:
+            if con.execute('UPDATE products SET '+','.join(c+'=?' for c in columns)+' WHERE product_id=?',tuple(values.get(c) for c in columns)+(existing,)).rowcount!=1: raise ValueError('Không tìm thấy SKU')
+        else:
+            con.execute('INSERT INTO products(product_id,'+','.join(columns)+') VALUES('+','.join('?' for _ in range(8))+')',(values['product_id'].strip(),)+tuple(values.get(c) for c in columns))
+
+
+def stock_report(con,user,store=None):
+    """Reconcile demo stock from migration anchor; unknown opening remains NULL."""
+    import pandas as pd
+    role,assigned=actor(con,user)
+    if role!='manager':
+        if store is not None and store!=assigned: raise ValueError('Không có quyền xem kho')
+        store=assigned
+    sql='''WITH flow AS (
+      SELECT l.product_id,l.store_id,
+      SUM(CASE WHEN m.kind='IN' OR (m.kind='TRANSFER' AND l.store_id=m.destination) THEN l.delta ELSE 0 END) received,
+      SUM(CASE WHEN m.kind='OUT' OR (m.kind='TRANSFER' AND l.store_id=m.store_id) THEN -l.delta ELSE 0 END) issued,
+      SUM(CASE WHEN m.kind='COUNT' THEN l.delta ELSE 0 END) adjustment,
+      SUM(CASE WHEN l.before_qty IS NULL THEN 1 ELSE 0 END) unknown_opening
+      FROM stock_ledger l JOIN movements m ON m.id=l.movement_id GROUP BY l.product_id,l.store_id)
+      SELECT s.product_id,s.store_id,o.qty opening_stock,COALESCE(f.received,0) received,COALESCE(f.issued,0) issued,
+      COALESCE(f.adjustment,0) adjustment,s.qty closing_stock,
+      CASE WHEN o.qty IS NULL OR f.unknown_opening>0 THEN NULL ELSE s.qty-(o.qty+COALESCE(f.received,0)-COALESCE(f.issued,0)+COALESCE(f.adjustment,0)) END reconciliation_difference
+      FROM operational_stock s LEFT JOIN stock_opening o USING(product_id,store_id) LEFT JOIN flow f USING(product_id,store_id)'''
+    return pd.read_sql_query(sql+(' WHERE s.store_id=?' if store else '')+' ORDER BY s.store_id,s.product_id',con,params=(store,) if store else ())

@@ -36,6 +36,14 @@ def metrics(a,p):
     a=np.asarray(a); e=np.asarray(p)-a
     return dict(MAE=float(abs(e).mean()),RMSE=float(np.sqrt((e**2).mean())),WAPE=float(abs(e).sum()/a.sum()*100) if a.sum() else None,Bias=float(e.mean()))
 def main():
+    # Refuse before touching models or CSVs, not after the experiment has run.
+    if DB.exists():
+        raise FileExistsError('Existing database protected. Use src.experiments for new runs.')
+    if any(RES.glob('*.csv')) or any((ROOT/'models').glob('*.joblib')):
+        raise FileExistsError('Existing legacy results/models protected. Use src.bootstrap to build a missing DB or src.experiments for a new run.')
+    RES.mkdir(parents=True, exist_ok=True)
+    (ROOT/'models').mkdir(parents=True, exist_ok=True)
+    DB.parent.mkdir(parents=True, exist_ok=True)
     s,i=load(); products=pd.concat([s,i])[['product_id','supplier','division','category','subcategory','segment','description']].drop_duplicates('product_id'); products['brand']='Unknown';products['unit']='unit';products['active']=1
     stores=pd.DataFrame({'store_id':sorted(set(s.store_id)|set(i.store_id))}); pairs=pd.concat([s[KEY],i[KEY]]).drop_duplicates()
     tr=s[s.date.between(START,TRAIN_END)&s.division.eq('Scholar Footwear')&s.gross_sales.gt(0)].copy();tr['week']=tr.date.dt.to_period('W-SUN'); rank=tr.groupby('product_id').agg(weeks=('week','nunique'),units=('gross_sales','sum')).reset_index(); selected=rank[rank.weeks.ge(16)].sort_values(['weeks','units','product_id'],ascending=[False,False,True]).head(100); ids=selected.product_id.tolist();selected.to_csv(RES/'selected.csv',index=False)

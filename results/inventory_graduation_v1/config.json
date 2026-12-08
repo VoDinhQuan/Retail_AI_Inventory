@@ -1,0 +1,22 @@
+{
+  "eligible_skus": 27,
+  "selected_skus": 100,
+  "post_test_exploratory": true,
+  "initial_fractions": [
+    0.5,
+    0.75,
+    1.0
+  ],
+  "assumed": true,
+  "lead_weeks": 1,
+  "review_weeks": 1,
+  "holding_rate": 0.2,
+  "shortage_rate": 0.5,
+  "order_fee": 5,
+  "minimum": "pre-Test weekly mean * lead + safety",
+  "maximum": "pre-Test weekly mean * (lead+review) + safety",
+  "event_order": "receive at week start; order using position before weekly sales; sell; charge ending-stock holding",
+  "demand": "observed gross sales proxy; lost sales; no initial pipeline",
+  "limitations": "weekly timing only, no exact stockout day; no purchase cost or terminal pipeline valuation; partial pooled stock above 80% coverage; average_stock is mean SKU-week ending stock",
+  "predictions": "results/graduation_v1/backtest.csv"
+}

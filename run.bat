@@ -7,9 +7,11 @@ if not exist .venv\Scripts\python.exe (
     if errorlevel 1 goto :fail
 )
 if not exist data\retail.db (
-    .venv\Scripts\python.exe -m src.pipeline
+    .venv\Scripts\python.exe -m src.bootstrap
     if errorlevel 1 goto :fail
-    .venv\Scripts\python.exe -m src.extra_analysis
+)
+if not exist data\demo.db (
+    .venv\Scripts\python.exe -m src.database --create-demo
     if errorlevel 1 goto :fail
 )
 .venv\Scripts\python.exe -m streamlit run app.py

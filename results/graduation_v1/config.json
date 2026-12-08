@@ -1,0 +1,164 @@
+{
+  "created_utc": "2026-12-08T11:06:08.194210+00:00",
+  "post_test_exploratory": true,
+  "warning": "Legacy Test was already observed; this is not a new untouched holdout.",
+  "scope": "100 frozen Train-selected pooled SKUs; observed gross sales, not latent demand",
+  "train_end": "2025-12-28",
+  "validation_end": "2026-03-01",
+  "test_end": "2026-04-24",
+  "seed": 42,
+  "category_vocabulary": [
+    "Scholar Footwear Boot Collection",
+    "Scholar Footwear Canvas Styles",
+    "Scholar Footwear Court Casual",
+    "Scholar Footwear Flight Classic",
+    "Scholar Footwear Hardcourt",
+    "Scholar Footwear Modern Legend",
+    "Scholar Footwear Retro Legend",
+    "Scholar Footwear Sandals",
+    "Scholar Footwear Trailblazer"
+  ],
+  "category_constant": false,
+  "training": [
+    {
+      "horizon": 1,
+      "rows": 18200,
+      "last_origin": "2025-12-28",
+      "last_target_date": "2025-12-28"
+    },
+    {
+      "horizon": 7,
+      "rows": 17600,
+      "last_origin": "2025-12-22",
+      "last_target_date": "2025-12-28"
+    },
+    {
+      "horizon": 14,
+      "rows": 16900,
+      "last_origin": "2025-12-15",
+      "last_target_date": "2025-12-28"
+    },
+    {
+      "horizon": 30,
+      "rows": 15300,
+      "last_origin": "2025-11-29",
+      "last_target_date": "2025-12-28"
+    }
+  ],
+  "python": "3.12.10",
+  "models": {
+    "Random Forest": {
+      "bootstrap": true,
+      "ccp_alpha": 0.0,
+      "criterion": "squared_error",
+      "max_depth": 9,
+      "max_features": 1.0,
+      "max_leaf_nodes": null,
+      "max_samples": null,
+      "min_impurity_decrease": 0.0,
+      "min_samples_leaf": 5,
+      "min_samples_split": 2,
+      "min_weight_fraction_leaf": 0.0,
+      "monotonic_cst": null,
+      "n_estimators": 100,
+      "n_jobs": 1,
+      "oob_score": false,
+      "random_state": 42,
+      "verbose": 0,
+      "warm_start": false
+    },
+    "LightGBM": {
+      "boosting_type": "gbdt",
+      "class_weight": null,
+      "colsample_bytree": 1.0,
+      "importance_type": "split",
+      "learning_rate": 0.05,
+      "max_depth": -1,
+      "min_child_samples": 20,
+      "min_child_weight": 0.001,
+      "min_split_gain": 0.0,
+      "n_estimators": 120,
+      "n_jobs": 1,
+      "num_leaves": 15,
+      "objective": null,
+      "random_state": 42,
+      "reg_alpha": 0.0,
+      "reg_lambda": 0.0,
+      "subsample": 1.0,
+      "subsample_for_bin": 200000,
+      "subsample_freq": 0,
+      "verbosity": -1
+    }
+  },
+  "selected_sha256": "fd44986311fb827b2a4c250219c7d9bbe21c4ee4da455ce6612a38afad75fcd4",
+  "raw_sha256": "f65cb8ace7d2d7864986dde91ae658311cd334e5d6c742d3a9f9f8bfc9675480",
+  "source_sha256": "0edcf7a654dd52886862de2f41bcf0e5a4d88bc0817eb74ec8a5d355c879b01a",
+  "audit": {
+    "sources": [
+      {
+        "source": "Retail Transactions and Stocks Data/retail_sales_ml_apl.csv",
+        "rows": 125751,
+        "exact_duplicates": 0,
+        "missing": {
+          "Transaction Date": 0,
+          "Sales Type": 0,
+          "Is Return": 0,
+          "Reason of Return": 125751,
+          "Supplier": 0,
+          "Product No": 0,
+          "Product Description": 0,
+          "Product Division": 0,
+          "Product Category": 0,
+          "Product Subcategory": 0,
+          "Product Segment": 0,
+          "Store": 0,
+          "Sales Channel": 0,
+          "Qty Sold": 0,
+          "Sales Amount": 0,
+          "Cogs": 0,
+          "Number of Transactions": 0
+        }
+      },
+      {
+        "source": "Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv",
+        "rows": 284755,
+        "exact_duplicates": 0,
+        "missing": {
+          "Start Date": 0,
+          "End Date": 0,
+          "Stock Status": 0,
+          "Supplier": 0,
+          "Product No": 0,
+          "Product Description": 0,
+          "Product Division": 0,
+          "Product Category": 0,
+          "Product Subcategory": 0,
+          "Product Segment": 0,
+          "Store": 0,
+          "Store Type": 0,
+          "Sales Channel": 0,
+          "Qty on hand": 0,
+          "Stocks Selling Amount": 0,
+          "Cost of Stocks": 0,
+          "Stock Unit Selling Price": 0,
+          "Stock Unit Cost Price": 0
+        }
+      }
+    ],
+    "products": 2326,
+    "stores": 40,
+    "negative_stock_rows": 1380,
+    "unknown_stock_rows": 0,
+    "return_rows": 7491,
+    "return_units": 7547.0,
+    "inventory_gap_intervals": 8607,
+    "inventory_gap_days": 299671,
+    "open_intervals": 22701,
+    "overlap_intervals": 0,
+    "invalid_intervals": 0,
+    "orphan_sales_products": 0,
+    "orphan_inventory_stores": 0,
+    "observed_sales_are_demand": false,
+    "sqlite_integrity": "ok"
+  }
+}

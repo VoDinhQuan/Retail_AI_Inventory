@@ -13,3 +13,11 @@ __pycache__/
 *.db-shm
 data/raw/
 data/*.db
+backups/
+test-artifacts/
+.playwright/
+results/upgrade_v1/
+results/upgrade_v2/
+results/upgrade_v3/
+results/inventory_v2/
+.mypy_cache/

@@ -1,0 +1,68 @@
+{
+  "sources": [
+    {
+      "source": "Retail Transactions and Stocks Data/retail_sales_ml_apl.csv",
+      "rows": 125751,
+      "exact_duplicates": 0,
+      "missing": {
+        "Transaction Date": 0,
+        "Sales Type": 0,
+        "Is Return": 0,
+        "Reason of Return": 125751,
+        "Supplier": 0,
+        "Product No": 0,
+        "Product Description": 0,
+        "Product Division": 0,
+        "Product Category": 0,
+        "Product Subcategory": 0,
+        "Product Segment": 0,
+        "Store": 0,
+        "Sales Channel": 0,
+        "Qty Sold": 0,
+        "Sales Amount": 0,
+        "Cogs": 0,
+        "Number of Transactions": 0
+      }
+    },
+    {
+      "source": "Retail Transactions and Stocks Data/retail_inventory_ml_apl.csv",
+      "rows": 284755,
+      "exact_duplicates": 0,
+      "missing": {
+        "Start Date": 0,
+        "End Date": 0,
+        "Stock Status": 0,
+        "Supplier": 0,
+        "Product No": 0,
+        "Product Description": 0,
+        "Product Division": 0,
+        "Product Category": 0,
+        "Product Subcategory": 0,
+        "Product Segment": 0,
+        "Store": 0,
+        "Store Type": 0,
+        "Sales Channel": 0,
+        "Qty on hand": 0,
+        "Stocks Selling Amount": 0,
+        "Cost of Stocks": 0,
+        "Stock Unit Selling Price": 0,
+        "Stock Unit Cost Price": 0
+      }
+    }
+  ],
+  "products": 2326,
+  "stores": 40,
+  "negative_stock_rows": 1380,
+  "unknown_stock_rows": 0,
+  "return_rows": 7491,
+  "return_units": 7547.0,
+  "inventory_gap_intervals": 8607,
+  "inventory_gap_days": 299671,
+  "open_intervals": 22701,
+  "overlap_intervals": 0,
+  "invalid_intervals": 0,
+  "orphan_sales_products": 0,
+  "orphan_inventory_stores": 0,
+  "observed_sales_are_demand": false,
+  "sqlite_integrity": "ok"
+}

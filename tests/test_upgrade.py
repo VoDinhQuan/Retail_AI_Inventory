@@ -1,0 +1,165 @@
+import sqlite3
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from src.experiments import features, training_set
+from src.pipeline import TRAIN_END, main as legacy_main
+from src.policy import simulate, recommendation
+from src.database import migrate
+from src.operations import initialize, create, approve, reject, save_catalog, delete_catalog, save_product, stock_report
+
+
+@pytest.fixture
+def upgraded():
+    con=sqlite3.connect(':memory:')
+    con.executescript('''CREATE TABLE products(product_id TEXT PRIMARY KEY,supplier TEXT,division TEXT,category TEXT,subcategory TEXT,segment TEXT,description TEXT,brand TEXT,unit TEXT,active INTEGER);
+    INSERT INTO products VALUES('P','Supplier','D','C',NULL,NULL,'Product','B','U',1);
+    CREATE TABLE stores(store_id TEXT PRIMARY KEY);INSERT INTO stores VALUES('STR-1006'),('S2');
+    CREATE TABLE store_products(product_id TEXT,store_id TEXT);INSERT INTO store_products VALUES('P','STR-1006');''')
+    initialize(con,pd.DataFrame([['P','STR-1006',10],['P','S2',2]],columns=['product_id','store_id','qty_clean']))
+    migrate(con)
+    yield con
+    con.close()
+
+
+def test_migration_idempotent_and_fk(upgraded):
+    migrate(upgraded)
+    assert upgraded.execute('PRAGMA foreign_keys').fetchone()[0]==1
+    assert not upgraded.execute('PRAGMA foreign_key_check').fetchall()
+    with pytest.raises(sqlite3.IntegrityError):
+        with upgraded: upgraded.execute("INSERT INTO operational_stock VALUES('NO','S2',0)")
+
+
+def test_transfer_both_warehouses_reconcile(upgraded):
+    create(upgraded,'manager','TRANSFER','P','STR-1006',4,'S2')
+    approve(upgraded,'manager',1)
+    ledger=upgraded.execute('SELECT store_id,delta,before_qty,after_qty FROM stock_ledger ORDER BY store_id').fetchall()
+    assert ledger==[('S2',4,2,6),('STR-1006',-4,10,6)]
+    report=stock_report(upgraded,'manager')
+    assert report.reconciliation_difference.eq(0).all()
+    assert report.received.sum()==report.issued.sum()==4
+    assert len(stock_report(upgraded,'staff'))==1
+    with pytest.raises(ValueError): stock_report(upgraded,'staff','S2')
+
+
+def test_failed_approval_atomic_and_reject(upgraded):
+    create(upgraded,'staff','OUT','P','STR-1006',11)
+    with pytest.raises(ValueError): approve(upgraded,'manager',1)
+    assert upgraded.execute('SELECT COUNT(*) FROM stock_ledger').fetchone()[0]==0
+    assert upgraded.execute("SELECT status FROM movements").fetchone()[0]=='pending'
+    with pytest.raises(ValueError): reject(upgraded,'staff',1)
+    reject(upgraded,'manager',1)
+    with pytest.raises(ValueError): approve(upgraded,'manager',1)
+    with pytest.raises(ValueError): reject(upgraded,'manager',1)
+
+
+def test_unknown_stock_count_remains_unknown_opening(upgraded):
+    with upgraded: upgraded.execute("DELETE FROM operational_stock WHERE store_id='S2'"); upgraded.execute("DELETE FROM stock_opening WHERE store_id='S2'")
+    create(upgraded,'manager','IN','P','S2',2)
+    with pytest.raises(ValueError): approve(upgraded,'manager',1)
+    create(upgraded,'manager','COUNT','P','S2',0)
+    approve(upgraded,'manager',2)
+    row=stock_report(upgraded,'manager','S2').iloc[0]
+    assert row.closing_stock==0 and pd.isna(row.opening_stock) and pd.isna(row.reconciliation_difference)
+
+
+def test_transfer_unknown_destination_rolls_back(upgraded):
+    with upgraded: upgraded.execute("DELETE FROM operational_stock WHERE store_id='S2'")
+    create(upgraded,'manager','TRANSFER','P','STR-1006',2,'S2')
+    with pytest.raises(ValueError): approve(upgraded,'manager',1)
+    assert upgraded.execute("SELECT qty FROM operational_stock WHERE store_id='STR-1006'").fetchone()[0]==10
+    assert upgraded.execute('SELECT COUNT(*) FROM stock_ledger').fetchone()[0]==0
+
+
+def test_catalog_crud_and_cascade(upgraded):
+    with pytest.raises(ValueError): save_catalog(upgraded,'staff','brands','New')
+    save_catalog(upgraded,'manager','brands','New')
+    delete_catalog(upgraded,'manager','brands','New')
+    save_catalog(upgraded,'manager','categories','Renamed',old='C')
+    assert upgraded.execute('SELECT category FROM products').fetchone()[0]=='Renamed'
+    with pytest.raises(ValueError): delete_catalog(upgraded,'manager','categories','Renamed')
+    save_catalog(upgraded,'manager','suppliers','Supplier',old='Supplier',lead_days=14)
+    assert upgraded.execute('SELECT lead_days FROM suppliers').fetchone()[0]==14
+
+
+def test_product_role_and_references(upgraded):
+    values=dict(product_id='P2',description='New product',division='D',category='C',brand='B',unit='U',supplier='Supplier',active=1)
+    with pytest.raises(ValueError): save_product(upgraded,'staff',values)
+    save_product(upgraded,'manager',values)
+    values['active']=0
+    save_product(upgraded,'manager',values,existing='P2')
+    with pytest.raises(ValueError): create(upgraded,'manager','IN','P2','S2',1)
+    values['category']='Missing'
+    with pytest.raises(ValueError): save_product(upgraded,'manager',values,existing='P2')
+
+
+@pytest.mark.parametrize('horizon',[7,14,30])
+def test_direct_labels_purged_at_split(horizon):
+    dates=pd.date_range('2025-11-01','2026-01-31')
+    arr=np.arange(len(dates),dtype=float).reshape(1,-1)
+    x,y,origins=training_set(arr,dates,[0],horizon)
+    assert origins[-1]+pd.Timedelta(days=horizon-1)<=TRAIN_END
+    j=dates.get_loc(origins[-1])
+    assert y[-1]==arr[0,j:j+horizon].sum()
+    assert x.lag1.iloc[-1]==arr[0,j-1]
+    changed=arr.copy();changed[:,dates>TRAIN_END]=1e9
+    x2,y2,_=training_set(changed,dates,[0],horizon)
+    pd.testing.assert_frame_equal(x,x2)
+    np.testing.assert_array_equal(y,y2)
+
+
+def test_intermittent_features():
+    arr=np.zeros((2,35));arr[0,-5]=7
+    f=features(arr,pd.Timestamp('2026-01-01'),[0,1])
+    assert f.days_since_sale.tolist()==[5,35]
+    assert f.sale_ratio7.iloc[0]==pytest.approx(1/7)
+    assert f.std7.iloc[0]>0
+
+
+def test_minmax_and_initial_pipeline():
+    path=simulate([5,5,5],[99,99,99],10,10,0,policy='min_max',minimum=5,maximum=15)
+    assert [r['order'] for r in path]==[0,10,0]
+    assert path[1]['incoming']==10 and path[2]['received']==10
+    assert path[2]['opening_stock']==10
+    r=simulate([5],[5],0,10,0,initial_incoming={0:8})[0]
+    assert r['received']==8 and r['filled']==5 and r['order']==2
+
+
+def test_long_lead_and_cost_identity():
+    path=simulate([10]*4,[10]*4,0,10,0,lead=2)
+    assert path[0]['received']==path[1]['received']==0
+    assert path[2]['received']==30
+    for r in path:
+        assert r['opening_stock']-r['filled']==r['ending_stock']
+        assert r['demand']==r['filled']+r['shortage_units']
+        assert r['cost']==pytest.approx(r['holding']+r['shortage']+r['ordering'])
+
+
+@pytest.mark.parametrize('kwargs',[dict(stock=-1),dict(actual=[-1]),dict(forecast=[float('nan')]),dict(lead=0)])
+def test_invalid_simulation(kwargs):
+    args=dict(actual=[1],forecast=[1],stock=1,unit_cost=10,safety=0)
+    args.update(kwargs)
+    with pytest.raises(ValueError): simulate(**args)
+
+
+def test_existing_database_fails_before_outputs(monkeypatch,tmp_path):
+    import src.pipeline as pipeline
+    db=tmp_path/'retail.db';db.write_bytes(b'protected')
+    monkeypatch.setattr(pipeline,'DB',db)
+    monkeypatch.setattr(pipeline,'load',lambda:pytest.fail('Read data before overwrite guard'))
+    with pytest.raises(FileExistsError): legacy_main()
+    assert db.read_bytes()==b'protected'
+
+
+def test_operational_connection_cannot_write_history(tmp_path):
+    from src.database import connect
+    with sqlite3.connect(tmp_path/'demo.db') as con: con.execute('CREATE TABLE demo(id INTEGER)')
+    with sqlite3.connect(tmp_path/'retail.db') as con: con.execute('CREATE TABLE sales(qty INTEGER)')
+    con=connect(tmp_path/'demo.db')
+    try:
+        assert con.execute('SELECT COUNT(*) FROM sales').fetchone()[0]==0
+        with pytest.raises(sqlite3.OperationalError,match='readonly'):
+            con.execute('INSERT INTO sales VALUES(99)')
+    finally: con.close()

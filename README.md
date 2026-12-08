@@ -1,54 +1,92 @@
-# Retail AI Inventory – đồ án tốt nghiệp mức khá
+﻿# Retail AI Inventory
 
-Tên đề tài: Ứng dụng học máy trong dự báo nhu cầu và tối ưu hóa chính sách hàng tồn kho ngành bán lẻ: nghiên cứu thực nghiệm trên bộ dữ liệu Retail Transactions and Stocks Data.
+**ỨNG DỤNG HỌC MÁY TRONG DỰ BÁO NHU CẦU VÀ TỐI ƯU HÓA CHÍNH SÁCH HÀNG TỒN KHO NGÀNH BÁN LẺ: NGHIÊN CỨU THỰC NGHIỆM TRÊN BỘ DỮ LIỆU RETAIL TRANSACTIONS AND STOCKS DATA.**
 
-## 1. Chạy trên Windows / VSCode
-- Giải nén ZIP vào một thư mục mới. Không ghi đè dự án VN2.
-- Cài Python 3.12 (64-bit) nếu chưa có. Mở `run.bat` bằng chuột hoặc sử dụng CMD trong VSCode:
+Đồ án tốt nghiệp mức khá: Python 3.12, SQLite, Streamlit và Plotly. Giữ Moving Average, Random Forest, LightGBM. Dữ liệu đầy đủ 2.326 SKU / 40 cửa hàng; thực nghiệm 100 SKU được chọn từ Train.
 
-```bat
+## Cài đặt từ clone mới
+
+```powershell
+git clone https://github.com/VoDinhQuan/Retail_AI_Inventory.git
+cd Retail_AI_Inventory
 py -3.12 -m venv .venv
-.venv\Scripts\activate.bat
-python -m pip install -r requirements.txt
-python -m streamlit run app.py
+.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Database và kết quả thực nghiệm đã có sẵn. Hai tài khoản demo (chỉ dùng localhost, đổi mật khẩu trước khi chia sẻ công khai):
-- manager / Manager123!
-- staff / Staff123! (STR-1006)
+Branch nâng cấp: `graduation/retail-inventory-upgrade`. Cần có branch này trên remote nếu muốn clone trực tiếp từ GitHub; thay đổi local không tự được push. `requirements-lock.txt` ghi chính xác môi trường Windows/Python 3.12 đã kiểm thử, gồm công cụ phát triển; có thể dùng thay requirements.txt để tái lập.
 
-## 2. Tái lập thực nghiệm
-Database `data/retail.db` có cả dữ liệu lịch sử và trạng thái kho demo. **Sao lưu/đổi tên file này trước khi chạy lại pipeline**; không xóa dữ liệu vận hành thật. Pipeline từ chối ghi đè DB hiện có. Các CSV kết quả có thể được tái tạo.
+**ZIP và database không nằm trong Git.** Cần bản ZIP nguồn được cung cấp cho đồ án, đặt nguyên trạng tại `data/raw/dataset.zip`. Chưa xác minh giấy phép, doanh nghiệp hoặc tiền tệ; không tự tải từ URL suy đoán hay công khai dữ liệu. Clone mã nguồn đơn thuần chưa đủ tái lập dataset nếu thiếu ZIP.
 
-```bat
-python -m src.pipeline
-python -m src.extra_analysis
-python -m pytest -q
+Nếu chưa có database:
+
+```powershell
+.venv\Scripts\python.exe -m src.bootstrap
 ```
 
-Môi trường tạo kết quả: xem `results/environment.txt`. Các phiên bản thư viện gần nhau có thể tạo sai khác nhỏ. `data/raw/dataset.zip` là file nguồn được cung cấp; chưa xác minh nguồn gốc, doanh nghiệp hay tiền tệ. Không công bố dữ liệu công khai nếu chưa xác định quyền chia sẻ.
+Bootstrap đọc ZIP và CSV kết quả gốc đã lưu, tạo `data/retail.db` và `data/demo.db`; không huấn luyện hoặc ghi đè mô hình/kết quả cũ. Nếu đã có retail.db từ MVP nhưng chưa có demo.db:
 
-## 3. Quy trình và phương pháp
-- 125751 bản ghi sales; 284755 inventory; 2326 SKU; 40 cửa hàng; 63556 cặp SKU–store quan sát được. Không tạo mọi tổ hợp. `Product No` là khóa SKU, không lấy mã từ description. Hàng trả lưu riêng; tồn âm giữ nguyên và thêm tồn điều chỉnh; khoảng 9999-12-31 giới hạn đến 24/04/2026. Tồn thiếu không gán bằng 0.
-- EDA toàn hệ thống. Chọn 100 SKU Scholar Footwear bằng số tuần bán dương và lượng bán chỉ từ Train, tối thiểu 16 tuần. Dự báo gộp theo SKU toàn hệ thống. Không giao dịch = lượng bán ghi nhận bằng 0 với giả định sổ bán đầy đủ, KHÔNG phải nhu cầu thực bằng 0.
-- Train 02/06/2025–28/12/2025; Validation 29/12/2025–01/03/2026; Test 02/03–24/04/2026. Đặc trưng lag 1/7/14/28, mean 7/14/28, thứ, tháng. 18200 mẫu huấn luyện. Moving Average 7 ngày; Random Forest; LightGBM. Hai ML dùng mô hình chung cho SKU, fit Train, dự báo daily recursive 7/14/30 ngày. Mỗi origin cách 7 ngày, chỉ dùng lịch sử trước origin và dự báo của chính nó trong horizon. Đánh giá tổng lượng bán từng horizon; horizon dài có ít origin hơn. Chọn mô hình mặc định bằng WAPE Validation 7 ngày: Moving Average. Không refit bằng Test.
-- WAPE Test 7 ngày: MA 73.87%, RF 86.90%, LightGBM 93.22%. Sai số cao; không tuyên bố ML thắng. RF có RMSE 7 ngày thấp hơn baseline. Dự báo cuối kỳ 25/04–24/05/2026 là dự báo lịch sử, không phải hiện tại.
-- Mô phỏng Order-up-to hàng tuần: tồn gộp, không chuyển hàng thực tế; chỉ 27 SKU có tồn đầu 01/03, giá vốn dương và >=80% cửa hàng có bán trong 28 ngày trước đó có snapshot. Tồn thiếu vẫn chưa biết. Safety stock cố định từ 4 tuần trước Test; Lead Time 1 tuần; holding 20% giá vốn/năm; shortage 50% giá vốn/đơn vị; order fee 5/lần. Nhu cầu = lượng bán quan sát, mất doanh số giả định, không có hàng đang vận chuyển ban đầu. So sánh 7 tuần đầy đủ; không dùng tồn kho thực tế tương lai. Holding tính tồn cuối kỳ, không tính chi phí mua hàng, tồn pipeline cuối kỳ chưa đánh giá; chi phí không phải chi phí thực tế. Kịch bản độ nhạy thay lead time, holding, shortage. Kết quả chỉ có ý nghĩa dưới giả định mô phỏng.
-- Rủi ro thiếu hàng tính thời điểm tổng dự báo vượt tồn; mức cao trong lead time, trung bình trong lead+review, thấp nếu ngoài ngưỡng (không bảo đảm không thiếu). ROP, Order-up-to theo tổng dự báo và buffer tùy chỉnh. Kho riêng dùng MA 28 ngày tại cửa hàng (không phải ML cấp kho). Chỉ đề xuất trên dữ liệu tồn đã biết; pooled yêu cầu coverage >=80%. Thời điểm đặt hàng là số ngày đến ROP. Giả định không có incoming khi dùng giao diện; đây là công cụ minh họa không dùng cho vận hành thật.
-- ABC theo doanh thu ròng dương, ngưỡng 80/95%; hàng chậm = còn tồn và >=30 ngày không bán (không phải tuổi hàng); biến động bất thường = thay đổi ít nhất 5 đơn vị và >=50% giữa 2 kỳ 28 ngày; turnover proxy = giá vốn bán 28 ngày / giá vốn tồn bình quân ghi nhận theo độ dài khoảng hiệu lực. Dữ liệu thiếu có thể làm sai lệch; không khẳng định tỷ lệ luân chuyển thật.
-- Nghiệp vụ: snapshot 24/04 làm kho demo riêng. Nhân viên tạo phiếu nhập/xuất/kiểm kê kho phân công; quản lý duyệt/từ chối và điều chuyển; chỉ cập nhật tồn sau duyệt, không cho âm, không duyệt hai lần. Sản phẩm xóa mềm; thương hiệu và ĐVT không có trong dữ liệu gốc, được nhập thủ công. Danh mục lưu trường đơn giản, chưa có CRUD danh mục độc lập. Các phiếu demo không được trộn vào sales/inventory lịch sử hoặc thực nghiệm ML. Giao diện cảnh báo không tự huấn luyện lại khi thay đổi kho; chỉ là tình huống minh họa. Không hỗ trợ thông báo đẩy, đơn đặt hàng thực, ERP hay sản xuất.
+```powershell
+.venv\Scripts\python.exe -m src.database --create-demo
+```
 
-## 4. Cấu trúc
-- `app.py`: giao diện Streamlit, quản lý/nhân viên
-- `src/pipeline.py`: làm sạch, huấn luyện, đánh giá, mô phỏng, SQLite
-- `src/policy.py`: dự báo hết hàng, ROP, đặt hàng, mô phỏng
-- `src/operations.py`: xác thực và giao dịch kho
-- `src/extra_analysis.py`: turnover và phân tích độ nhạy
-- `results/`: số liệu CSV + audit JSON
-- `models/`: Random Forest và LightGBM đã fit
-- `tests/`: 9 kiểm thử lõi
-- `teacher_requirements.txt`: yêu cầu của giảng viên nguyên văn
-- `PROJECT_STATUS.md`: đối chiếu chức năng và điểm còn thiếu
+Migration tự sao lưu SQLite trước nâng cấp. Các công cụ tạo database từ chối ghi đè file đã tồn tại. Đặt hai database cùng thư mục: phiếu mới chỉ ghi demo.db; ứng dụng attach retail.db read-only.
 
-## 5. Kiểm thử và hạn chế
-Đã chạy pipeline từ file ZIP thực tế, 9/9 pytest đạt, py_compile toàn bộ source đạt. Streamlit chưa cài được trong môi trường tạo file (không có gói trong nguồn pip hiện tại), nên **chưa chạy UI thực tế, chưa test trình duyệt / Windows**. Đây là MVP có kết quả thực nghiệm và code, chưa phải phiên bản chốt bảo vệ. Cần chạy trên VSCode, kiểm thử từng luồng và xác nhận yêu cầu với cô. Các mật khẩu demo chỉ cho chạy local; không deploy public. Không có đánh giá VN2 repo hiện tại trong lần này; lấy phạm vi VN2 trước làm định hướng, không tái sử dụng source VN2.
+```powershell
+.venv\Scripts\python.exe -m streamlit run app.py --server.address=127.0.0.1
+```
+
+Hoặc mở `run.bat`. Tài khoản localhost: **manager / Manager123!**, **staff / Staff123!** (STR-1006). Đổi mật khẩu trong Quản trị trước khi chia sẻ; đây là demo, không phải hệ thống triển khai công khai.
+
+## Tái lập thực nghiệm
+
+```powershell
+.venv\Scripts\python.exe -m src.experiments --output results/my_forecast_run
+.venv\Scripts\python.exe -m src.inventory_experiments --output results/my_inventory_run --predictions results/my_forecast_run/backtest.csv
+```
+
+Output phải chưa tồn tại. `results/graduation_v1` là đợt dự báo đã chốt: cấu hình, predictions, chỉ số, mô hình, source snapshot, phiên bản thư viện, feature importance và biểu đồ HTML. `results/inventory_graduation_v1` so chính sách dùng dự báo nâng cấp; `results/inventory_v1` đối chứng dùng dự báo recursive gốc. Kết quả và mô hình MVP tại results/ và models/ được giữ nguyên.
+
+`python -m src.pipeline` là pipeline MVP để tham khảo/tái lập trong bản sao dự án riêng không có sẵn kết quả. Nó từ chối ngay khi database hoặc CSV/mô hình cũ đã tồn tại. Dùng **src.bootstrap** để cài đặt và **src.experiments** để chạy thực nghiệm mới an toàn.
+
+## Phương pháp và kết quả
+
+Train 02/06–28/12/2025; Validation 29/12/2025–01/03/2026; Test 02/03–24/04/2026. Giữ 100 SKU Scholar Footwear được chọn từ Train. Mục tiêu là lượng bán ra quan sát gộp SKU toàn hệ thống, không phải nhu cầu thực chưa bị giới hạn bởi tồn kho. Không giao dịch = lượng bán ghi nhận 0 theo giả định sổ đầy đủ; thiếu snapshot tồn vẫn là chưa biết.
+
+Bổ sung rolling std, tỷ lệ ngày có bán, ngày từ lần bán gần nhất và category Train. So recursive ngày với direct tổng 7/14/30 ngày. Direct chỉ dùng nhãn kết thúc trong Train. Không dùng actual tương lai trong recursive và không refit bằng Test. Origin cách 7 ngày; horizon dài có cửa sổ chồng lấn, không coi sai số là độc lập.
+
+**Các thử nghiệm nâng cấp được thiết kế sau khi Test gốc đã được xem.** Test mới chỉ là thăm dò, không phải holdout hoàn toàn mới; chỉ chọn phương án bằng WAPE Validation. Moving Average vẫn thấp nhất cả ba horizon: **81,86% / 83,54% / 106,13%** Validation; **73,87% / 68,49% / 74,08%** Test. ML không thắng baseline theo WAPE; không ép hoặc sửa số liệu. Xem metrics.csv để biết MAE/RMSE/WAPE/Bias đầy đủ.
+
+Mô phỏng **27/100 SKU** đủ snapshot, vốn dương và coverage ≥80%. Loại 67 SKU do coverage, 3 do chưa biết tồn, 3 do vốn không hợp lệ (lý do ưu tiên). Order-up-to và Min-Max được so ở tồn đầu giả định 50%/75%/100%. Lead 1 tuần; nhận đầu tuần → đặt → bán → tính holding trên tồn cuối tuần. Không suy ra ngày thiếu chính xác từ tổng tuần. Chi phí giả định, không gồm mua hàng hoặc định giá pipeline cuối kỳ.
+
+Dự báo giao diện có mốc lịch sử **25/04/2026**, không phải ngày hiện tại. Cấp cửa hàng dùng **Moving Average 28 ngày tại cửa hàng**, không phải ML toàn hệ thống được phân bổ xuống kho.
+
+## Chức năng
+
+Quản lý có tám nhóm: Tổng quan; Sản phẩm và tồn kho; Nhập–xuất–kiểm kê; Dự báo AI/ML; Cảnh báo và đề xuất nhập; Thực nghiệm tồn kho; Báo cáo thống kê; Quản trị. Nhân viên có năm nhóm được cấp quyền theo kho.
+
+CRUD sản phẩm xóa mềm, CRUD nhóm/brand/ĐVT, Lead Time giả định nhà cung cấp, quản lý tài khoản, duyệt/từ chối phiếu, sổ kho hai chiều điều chuyển, đối soát nhập–xuất–tồn demo. Tồn chưa biết phải kiểm kê; không xuất âm hoặc duyệt hai lần.
+
+## Kiểm thử
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m playwright install chromium
+.venv\Scripts\python.exe scripts/browser_check.py
+.venv\Scripts\python.exe -m mypy app.py src/ui_common.py src/ui_inventory.py src/ui_analytics.py src/ui_admin.py --follow-imports=silent --ignore-missing-imports
+```
+
+UI test dùng bản sao demo tạm, lịch sử read-only. Browser check tự mở Streamlit/Chromium cổng 8766, kiểm tra hai role, chụp ảnh tại test-artifacts/ và tắt server sau kiểm tra. Khi thiếu dữ liệu local, UI tests được skip có lý do; muốn kiểm thử đầy đủ phải bootstrap trước.
+
+Bằng chứng đã chạy: [báo cáo từng phase](docs/PHASE_REPORT.md), [PROJECT_STATUS](PROJECT_STATUS.md), results/browser_verification.json và results/final_verification.json.
+
+## Tài liệu và cấu trúc
+
+- [Data Dictionary và audit](docs/DATA_DICTIONARY.md).
+- [ERD, Use Case và kiến trúc](docs/ARCHITECTURE.md).
+- [Hướng dẫn sử dụng / bảo vệ](docs/USER_GUIDE.md).
+- src/pipeline.py, experiments.py: dữ liệu và dự báo; policy.py, inventory_experiments.py: chính sách và mô phỏng.
+- src/operations.py, database.py, bootstrap.py: nghiệp vụ, migration và khởi tạo an toàn.
+- app.py và src/ui_*.py: giao diện; tests/: kiểm thử.
+
+Giới hạn: phiếu đơn SKU; báo cáo demo từ mốc migration, chưa chọn khoảng ngày tùy ý; FK vật lý tập trung ở DB vận hành, fact lịch sử cũ được audit tham chiếu; không ERP/đơn mua thật/thông báo đẩy. Chưa xác minh quyền phân phối dataset hoặc tiền tệ. Đây là demo học thuật đã kiểm thử, không phải xác nhận nghiệm thu của giảng viên hoặc phần mềm vận hành doanh nghiệp.
