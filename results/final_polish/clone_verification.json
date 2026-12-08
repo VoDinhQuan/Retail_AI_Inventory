@@ -1,0 +1,55 @@
+{
+  "source": "clean local Git clone of committed final branch",
+  "branch": "graduation/final-polish",
+  "commit": "42d800d63ab0f2fbcfe3a3cf0c245536da5eaca3",
+  "location": "C:\\Users\\admin\\AppData\\Local\\Temp\\retail-graduation-clone-72nroeby\\repository",
+  "supplied_raw_zip": true,
+  "logs": "test-artifacts\\final_polish_clone\\1796732196361523100",
+  "checks": [
+    {
+      "check": "clone",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "venv",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "install",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "pip_check",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "bootstrap",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "overwrite_refused",
+      "exit_code": 1,
+      "expected": 1
+    },
+    {
+      "check": "pytest",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "typecheck",
+      "exit_code": 0,
+      "expected": 0
+    },
+    {
+      "check": "streamlit_health_and_real_runtime",
+      "status": "passed"
+    }
+  ],
+  "pytest": "......................................................                   [100%]\n54 passed in 59.81s\n"
+}

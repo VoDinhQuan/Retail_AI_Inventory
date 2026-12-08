@@ -1,0 +1,148 @@
+{
+  "checks": [
+    {
+      "check": "running_agent_api",
+      "status": "passed",
+      "streamlit": "1.68.0"
+    },
+    {
+      "check": "page",
+      "actor": "manager",
+      "page": "Tổng quan",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "manager",
+      "page": "Sản phẩm và tồn kho",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "manager",
+      "page": "Nhập – xuất – kiểm kê",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "manager",
+      "page": "Dự báo AI/ML",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "manager",
+      "page": "Cảnh báo và đề xuất nhập hàng",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "manager",
+      "page": "Thực nghiệm tồn kho",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "manager",
+      "page": "Báo cáo thống kê",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "manager",
+      "page": "Quản trị",
+      "status": "passed"
+    },
+    {
+      "check": "admin_section",
+      "section": "Danh mục",
+      "status": "passed"
+    },
+    {
+      "check": "admin_section",
+      "section": "Nhà cung cấp",
+      "status": "passed"
+    },
+    {
+      "check": "admin_section",
+      "section": "Tài khoản",
+      "status": "passed"
+    },
+    {
+      "check": "admin_section",
+      "section": "Sản phẩm",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "staff",
+      "page": "Tổng quan",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "staff",
+      "page": "Sản phẩm và tồn kho",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "staff",
+      "page": "Nhập – xuất – kiểm kê",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "staff",
+      "page": "Cảnh báo và đề xuất nhập hàng",
+      "status": "passed"
+    },
+    {
+      "check": "page",
+      "actor": "staff",
+      "page": "Báo cáo thống kê",
+      "status": "passed"
+    },
+    {
+      "check": "staff_receipt_manager_approval",
+      "status": "passed"
+    },
+    {
+      "check": "count_posted",
+      "status": "passed"
+    },
+    {
+      "check": "full_stock_issue",
+      "status": "passed"
+    },
+    {
+      "check": "two_warehouse_transfer",
+      "status": "passed"
+    },
+    {
+      "check": "store_scope_and_product_search",
+      "status": "passed"
+    },
+    {
+      "check": "upgraded_direct_backtest_controls",
+      "status": "passed"
+    },
+    {
+      "check": "supplier_filter",
+      "status": "passed"
+    },
+    {
+      "check": "report_csv_download",
+      "status": "passed"
+    },
+    {
+      "check": "mobile_login_keyboard",
+      "status": "passed"
+    }
+  ],
+  "screenshots": "test-artifacts\\browser\\1796732486796392700",
+  "database": "disposable copy",
+  "browser": "Chromium",
+  "page_errors": [],
+  "console_errors": []
+}

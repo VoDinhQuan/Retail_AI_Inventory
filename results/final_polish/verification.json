@@ -1,0 +1,21 @@
+{
+  "reference": "eae5fd5807bd3f6caa61e221ac5e2e8f21b78bea",
+  "branch": "graduation/final-polish",
+  "date": "2026-12-08",
+  "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "pytest": "......................................................                   [100%]\r\n54 passed in 90.31s (0:01:30)",
+  "clean_clone_pytest": "......................................................                   [100%]\n54 passed in 59.81s",
+  "browser_checks": 27,
+  "browser_proof": "browser_verified.json",
+  "screenshots": "docs/screenshots",
+  "typecheck": "Success: no issues found in 5 source files",
+  "compileall": "passed app.py src tests scripts",
+  "black_check": "22 files unchanged",
+  "pip_check": "No broken requirements found.",
+  "preserved_files": 111,
+  "historical_and_demo_tables_unchanged": true,
+  "new_model_fits": 0,
+  "critical_open": 0,
+  "high_open": 0,
+  "scope": "academic local demo; not teacher acceptance or production deployment"
+}

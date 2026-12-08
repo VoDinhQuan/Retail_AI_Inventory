@@ -84,3 +84,22 @@ Giữ backup trước thay đổi và backup migration. So sánh SHA-256 xác nh
 Các bằng chứng kiểm thử cuối và clone sạch được ghi ở `results/final_verification.json`, `results/clone_verification.json`, `results/preservation_verification.json`. Chi tiết trạng thái nghiệm thu ở PROJECT_STATUS.md. Không coi việc viết code hoặc chỉ mở HTTP health là thay thế cho pytest, AppTest và browser.
 
 Không thay đổi teacher_requirements.txt. Nguồn gốc/giấy phép dataset, tiền tệ và sự đồng ý phạm vi từ giảng viên vẫn là các điểm cần xác nhận bên ngoài mã nguồn. Đồ án có thể trình diễn trong phạm vi nêu trên; không gắn nhãn hệ thống doanh nghiệp hoặc mô hình có nhu cầu thực được kiểm chứng.
+
+## Đợt final-polish — Phase 0–9 (08/12/2026)
+
+Phần phía trên là lịch sử đợt nâng cấp eae5fd5, không ghi đè các bằng chứng cũ. Đợt mới theo yêu cầu đã chốt được ghi đầy đủ ở [FINAL_REVIEW](FINAL_REVIEW.md), mỗi phase có kiểm tra, phát hiện, giải pháp, file/test, quyết định và giới hạn.
+
+| Phase | Kết quả và file chính | Kiểm chứng / giới hạn |
+|---|---|---|
+| 0 — Bảo toàn | Branch final-polish, backup 2 DB và manifest 111 file | Baseline thực chạy 34/34; không mất thay đổi chưa commit |
+| 1 — Dataset | reporting.py; raw–DB audit, dictionary_examples, store_coverage | Đúng 410.506 dòng/2.326 SKU/40 store/30 supplier/63.556 cặp; không sinh grid hoặc tồn 0 giả |
+| 2 — ML | final_audit.py, ui_analytics.py; backtest nâng cấp theo SKU/strategy | 48 metric/31.200 backtest/9.000 forecast gốc replay khớp; không fit mới; Test vẫn thăm dò |
+| 3 — Tồn kho | policy.py, reporting.py, UI cảnh báo/biểu đồ | 9.072 hàng mô phỏng/48 summary/12 sensitivity khớp; 27 SKU giữ nguyên; sửa ROP timing/unknown/inactive |
+| 4 — Nghiệp vụ | operations.py, bootstrap.py, source_manifest, ui_admin.py | Active khi duyệt, role service, rollback giữa transfer, external vs internal, chặn ZIP khác |
+| 5 — Giao diện | ui_inventory/ui_analytics/ui_common/app | KPI scope, filter, trạng thái dữ liệu, direct backtest; không sửa framework |
+| 6 — Tinh gọn | Black 22 Python file, requirements/dev/lock, extra_analysis guard | Không format snapshot, không xóa artifact; phân loại file/cache/log/HTML |
+| 7 — QA | test_final_polish.py, test_ui.py, browser/clone scripts | 54 pytest ở workspace và clone sạch; 27 browser checks; mypy/compile/Black/pip đạt |
+| 8 — Tài liệu | README/STATUS/dictionary/architecture/guide/FINAL_REVIEW và 15 ảnh | ERD/Use Case/Activity/luồng ML và mô phỏng; kết quả thật, không chức năng giả |
+| 9 — Chốt | FINAL_REVIEW, JSON xác minh và commit local | Không Critical/High mở; đủ viết báo cáo trong phạm vi đã chốt, cần giảng viên xác nhận các proxy/giới hạn |
+
+Mọi bảng trong retail.db và demo.db, cùng 111 file được bảo vệ, không đổi. Bằng chứng mới ở results/final_polish; ảnh browser cuối dùng browser_verified.json sau khi sửa điều kiện chờ nội dung. Chưa push/merge/deploy. Các hạn chế không đổi: observed sales, coverage, Test đã xem, giá vốn/tiền tệ/giấy phép nguồn, phiếu đơn SKU và báo cáo demo từ migration.

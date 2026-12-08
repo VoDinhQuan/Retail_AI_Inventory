@@ -52,7 +52,9 @@ results = []
 
 def select(page, label, value):
     field = page.get_by_role("combobox", name=label, exact=True)
-    container=page.get_by_test_id('stSelectbox').filter(has=field)
+    if field.input_value() == str(value):
+        return
+    container = page.get_by_test_id("stSelectbox").filter(has=field)
     if str(value) in [line.strip() for line in container.inner_text().splitlines()]:
         return
     field.click()
@@ -66,8 +68,38 @@ def ready(page, title):
         state="hidden", timeout=30000
     )
     page.locator('[data-testid="stRadio"]').first.wait_for(timeout=30000)
+    markers = {
+        "Tổng quan": "Đơn vị tiền tệ nguồn chưa xác định. Tồn 0 chỉ tính cặp đã ghi nhận; cặp chưa có tồn vẫn là chưa biết.",
+        "Sản phẩm và tồn kho": "Lịch sử bán, snapshot và tình trạng chậm bán",
+        "Nhập – xuất – kiểm kê": "Lọc trạng thái phiếu",
+        "Dự báo AI/ML": "Bias = trung bình (dự báo − thực tế), dương là dự báo cao. Moving Average vẫn được chọn bằng WAPE Validation; không giả định ML luôn tốt hơn.",
+        "Cảnh báo và đề xuất nhập hàng": "Lượng đề xuất bằng 0 khi chưa chạm ROP hoặc SKU ngừng kinh doanh; ô trống nghĩa là chưa đủ dữ liệu. Khoảng bù mục tiêu chưa phải đơn đặt hàng. Mọi số ngày đều tính từ mốc lịch sử, không phải hôm nay.",
+        "Thực nghiệm tồn kho": "Chi phí không bao gồm mua hàng hay định giá hàng đang đặt cuối kỳ. Tồn bình quân là trung bình tồn cuối tuần trên các SKU; chỉ có ý nghĩa dưới giả định mô phỏng.",
+    }
+    if title in markers:
+        page.get_by_text(markers[title], exact=True).wait_for(timeout=30000)
+    if title == "Báo cáo thống kê":
+        page.get_by_test_id("stDownloadButton").nth(2).wait_for(timeout=30000)
+    if title == "Quản trị":
+        page.get_by_role("button", name="Lưu sản phẩm", exact=True).wait_for(
+            timeout=30000
+        )
     errors = page.locator('[data-testid="stException"]').all_text_contents()
     assert not errors, errors
+
+
+def screenshot(page, name):
+    main = page.get_by_test_id("stMain")
+    height = main.evaluate("(el)=>el.scrollHeight")
+    page.set_viewport_size(
+        {"width": 1440, "height": min(max(height + 100, 1050), 5000)}
+    )
+    main.evaluate("(el)=>el.scrollTop=0")
+    page.evaluate(
+        "()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))"
+    )
+    page.screenshot(path=str(TEST / name), full_page=True)
+    page.set_viewport_size({"width": 1440, "height": 1050})
 
 
 def navigate(page, title):
@@ -94,13 +126,22 @@ def post_document(page, kind, product, quantity, source=None, destination=None):
     page.get_by_role(
         "spinbutton", name="Số lượng (kiểm kê: số đếm thực tế)", exact=True
     ).fill(str(quantity))
-    page.get_by_role("button", name="Tạo phiếu chờ duyệt", exact=True).click()
-    page.get_by_text("Đã lưu thay đổi.", exact=True).wait_for()
     with closing(sqlite3.connect(TEST / "demo.db")) as db:
-        mid = db.execute("SELECT MAX(id) FROM movements").fetchone()[0]
-    select(page,"Phiếu chờ duyệt",str(mid))
+        previous = db.execute("SELECT COALESCE(MAX(id),0) FROM movements").fetchone()[0]
+    page.get_by_role("button", name="Tạo phiếu chờ duyệt", exact=True).click()
+    for _ in range(100):
+        with closing(sqlite3.connect(TEST / "demo.db")) as db:
+            mid = db.execute("SELECT COALESCE(MAX(id),0) FROM movements").fetchone()[0]
+        if mid > previous:
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("UI did not create a new pending document")
+    ready(page, "Nhập – xuất – kiểm kê")
+    select(page, "Phiếu chờ duyệt", str(mid))
     page.get_by_role("button", name="Duyệt và cập nhật tồn", exact=True).click()
     page.get_by_text("Đã lưu thay đổi.", exact=True).wait_for()
+    ready(page, "Nhập – xuất – kiểm kê")
     with closing(sqlite3.connect(TEST / "demo.db")) as db:
         assert (
             db.execute("SELECT status FROM movements WHERE id=?", (mid,)).fetchone()[0]
@@ -146,9 +187,14 @@ try:
             viewport={"width": 1440, "height": 1050}, device_scale_factor=1
         )
         browser_errors = []
-        console_errors=[]
+        console_errors = []
         page.on("pageerror", lambda error: browser_errors.append(str(error)))
-        page.on('console',lambda message:console_errors.append(message.text) if message.type=='error' else None)
+        page.on(
+            "console",
+            lambda message: (
+                console_errors.append(message.text) if message.type == "error" else None
+            ),
+        )
         page.goto("http://127.0.0.1:8766")
         page.get_by_role("button", name="Đăng nhập", exact=True).wait_for(timeout=30000)
         page.screenshot(path=str(TEST / "login.png"), full_page=True)
@@ -162,7 +208,7 @@ try:
             assert len(labels) == (8 if user == "manager" else 5), (user, labels)
             for i, title in enumerate(labels):
                 navigate(page, title)
-                page.screenshot(path=str(TEST / f"{user}_{i+1}.png"), full_page=True)
+                screenshot(page, f"{user}_{i+1}.png")
                 results.append(
                     dict(check="page", actor=user, page=title, status="passed")
                 )
@@ -287,7 +333,7 @@ try:
             "Enter"
         )
         ready(page, "Sản phẩm và tồn kho")
-        page.screenshot(path=str(TEST / "store_search.png"), full_page=True)
+        screenshot(page, "store_search.png")
         results.append(dict(check="store_scope_and_product_search", status="passed"))
         navigate(page, "Dự báo AI/ML")
         select(page, "Phương pháp", "Random Forest")
@@ -295,7 +341,7 @@ try:
         select(page, "Bộ kết quả", "Nâng cấp sau khi đã xem Test")
         select(page, "Cách dự báo", "Trực tiếp tổng horizon")
         ready(page, "Dự báo AI/ML")
-        page.screenshot(path=str(TEST / "direct_backtest.png"), full_page=True)
+        screenshot(page, "direct_backtest.png")
         results.append(dict(check="upgraded_direct_backtest_controls", status="passed"))
         navigate(page, "Cảnh báo và đề xuất nhập hàng")
         with closing(sqlite3.connect(TEST / "demo.db")) as db:
@@ -306,7 +352,7 @@ try:
         ready(page, "Cảnh báo và đề xuất nhập hàng")
         results.append(dict(check="supplier_filter", status="passed"))
         navigate(page, "Báo cáo thống kê")
-        page.screenshot(path=str(TEST / "receipt_report.png"), full_page=True)
+        screenshot(page, "receipt_report.png")
         with page.expect_download() as pending_download:
             page.get_by_test_id("stDownloadButton").nth(1).get_by_role("button").click()
         download = pending_download.value

@@ -1,0 +1,51 @@
+{
+  "preserved_files": 111,
+  "changed_files": [],
+  "databases": {
+    "retail": {
+      "integrity": "ok",
+      "foreign_key_errors": [],
+      "tables_unchanged": {
+        "stores": true,
+        "sales": true,
+        "inventory": true,
+        "forecast": true,
+        "metrics": true,
+        "backtest": true,
+        "simulation": true,
+        "analytics": true,
+        "categories": true,
+        "brands": true,
+        "units": true,
+        "suppliers": true,
+        "products": true,
+        "users": true,
+        "operational_stock": true,
+        "movements": true,
+        "store_products": true,
+        "stock_opening": true,
+        "stock_ledger": true,
+        "schema_version": true
+      }
+    },
+    "demo": {
+      "integrity": "ok",
+      "foreign_key_errors": [],
+      "tables_unchanged": {
+        "categories": true,
+        "brands": true,
+        "units": true,
+        "suppliers": true,
+        "products": true,
+        "stores": true,
+        "store_products": true,
+        "users": true,
+        "operational_stock": true,
+        "movements": true,
+        "stock_opening": true,
+        "stock_ledger": true,
+        "schema_version": true
+      }
+    }
+  }
+}
