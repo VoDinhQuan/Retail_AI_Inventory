@@ -1,10 +1,10 @@
-﻿# Retail AI Inventory
+# Retail AI Inventory
 
 **ỨNG DỤNG HỌC MÁY TRONG DỰ BÁO NHU CẦU VÀ TỐI ƯU HÓA CHÍNH SÁCH HÀNG TỒN KHO NGÀNH BÁN LẺ: NGHIÊN CỨU THỰC NGHIỆM TRÊN BỘ DỮ LIỆU RETAIL TRANSACTIONS AND STOCKS DATA.**
 
 Đồ án tốt nghiệp mức khá: Python 3.12, SQLite, Streamlit và Plotly. Giữ Moving Average, Random Forest, LightGBM. Dữ liệu đầy đủ 2.326 SKU / 40 cửa hàng; thực nghiệm 100 SKU được chọn từ Train.
 
-Giao diện Enterprise mới nằm trên nhánh local `ui/enterprise-final-redesign`, kế thừa bản chốt `e182125`. Xem [báo cáo UI/UX và ảnh trước–sau](docs/UI_REDESIGN.md). Đợt UI giữ nguyên nghiệp vụ, database, mô hình, kết quả nghiên cứu và 54 kiểm thử; chưa push hoặc merge vào nhánh chốt. Chạy giao diện bằng lệnh Streamlit bên dưới, không cần chạy `apply_retail_ui_redesign.py`.
+Bản trình diễn trên nhánh `ui/simplified-final` sử dụng menu theo vai trò. Xem [bản đối chiếu chức năng và ảnh giao diện](docs/UI_SIMPLIFICATION.md).
 
 ## Cài đặt từ clone mới
 
@@ -66,7 +66,7 @@ Dự báo giao diện có mốc lịch sử **25/04/2026**, không phải ngày 
 
 ## Chức năng
 
-Quản lý có tám nhóm: Tổng quan; Sản phẩm và tồn kho; Nhập–xuất–kiểm kê; Dự báo AI/ML; Cảnh báo và đề xuất nhập; Thực nghiệm tồn kho; Báo cáo thống kê; Quản trị. Nhân viên có năm nhóm được cấp quyền theo kho.
+Quản lý có năm nhóm gồm Tổng quan, Sản phẩm và tồn kho, Giao dịch kho, Dự báo và tối ưu tồn kho, Quản trị. Nhân viên có bốn nhóm gồm Tổng quan cửa hàng, Sản phẩm và tồn kho, Giao dịch kho và Cảnh báo và đề xuất nhập hàng.
 
 CRUD sản phẩm xóa mềm, CRUD nhóm/brand/ĐVT, Lead Time giả định nhà cung cấp, quản lý tài khoản, duyệt/từ chối phiếu, sổ kho hai chiều điều chuyển, đối soát nhập–xuất–tồn demo. Tồn chưa biết phải kiểm kê; không xuất âm hoặc duyệt hai lần.
 

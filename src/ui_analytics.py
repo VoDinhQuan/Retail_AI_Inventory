@@ -2,7 +2,6 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 from src.ui_common import RES, show, chart, download, audit
-from src.ui_design import section
 
 
 def forecasts(ctx):
@@ -10,17 +9,7 @@ def forecasts(ctx):
     st.info(
         "100 SKU được chọn từ Train • dự báo gộp toàn hệ thống • lượng bán quan sát làm đại diện nhu cầu. Dự báo lịch sử bắt đầu 25/04/2026."
     )
-    section(
-        "Thiết lập phân tích",
-        "100 SKU toàn hệ thống · chọn bộ kết quả trước khi đọc biểu đồ",
-    )
     with st.container(border=True, key="ui_card_forecast_filters"):
-        version = st.selectbox(
-            "Bộ kết quả",
-            ["Kết quả gốc", "Nâng cấp sau khi đã xem Test"],
-            key="forecast_version",
-        )
-        new = version != "Kết quả gốc"
         frame = ctx.history("SELECT * FROM forecast")
         c1, c2, c3 = st.columns(3)
         pid = c1.selectbox(
@@ -54,31 +43,32 @@ def forecasts(ctx):
         .reset_index()
         .tail(60)
     )
-    if not new:
-        st.metric(
-            "Tổng dự báo gốc từ 25/04/2026", f"{pred.forecast.sum():.1f}", border=True
+    st.metric(
+        "Tổng dự báo gốc từ 25/04/2026", f"{pred.forecast.sum():.1f}", border=True
+    )
+    plot = pd.concat([history, pred[["date", "forecast"]]], ignore_index=True)
+    chart(
+        px.line(
+            plot,
+            x="date",
+            y=["actual", "forecast"],
+            labels={"date": "Ngày", "value": "Lượng bán/ngày", "variable": "Chuỗi"},
+        ),
+        "Lượng bán quan sát và dự báo gốc theo ngày",
+    )
+    download(pred, "du_bao_lich_su")
+    return pid, model, horizon
+
+
+def evaluation(ctx, pid, model, horizon):
+    with st.expander("Phân tích nâng cao", key="forecast_advanced"):
+        version = st.selectbox(
+            "Bộ kết quả",
+            ["Kết quả gốc", "Nâng cấp sau khi đã xem Test"],
+            key="forecast_version",
         )
-        plot = pd.concat([history, pred[["date", "forecast"]]], ignore_index=True)
-        chart(
-            px.line(
-                plot,
-                x="date",
-                y=["actual", "forecast"],
-                labels={"date": "Ngày", "value": "Lượng bán/ngày", "variable": "Chuỗi"},
-            ),
-            "Lượng bán quan sát và dự báo gốc theo ngày",
-        )
-        download(pred, "du_bao_lich_su")
-    else:
-        chart(
-            px.line(
-                history,
-                x="date",
-                y="actual",
-                labels={"date": "Ngày", "actual": "Lượng bán/ngày"},
-            ),
-            "Lượng bán quan sát hằng ngày trước mốc 25/04/2026",
-        )
+        advanced = st.container()
+    new = version != "Kết quả gốc"
     st.subheader("So sánh mô hình và cách dự báo")
     path = RES / "graduation_v1/metrics.csv"
     if new and not path.exists():
@@ -90,78 +80,79 @@ def forecasts(ctx):
     )
     met = met[met.horizon.eq(horizon) & met.split.eq(split)].copy()
     show(met, "MAE, RMSE, WAPE và Bias theo phương pháp và horizon")
-    if new:
-        st.warning(
-            "Thực nghiệm thăm dò sau khi đã quan sát Test cũ. Chỉ dùng Validation chọn phương án; Test này không còn là holdout hoàn toàn mới."
-        )
-        met["method"] = met.model + " / " + met.strategy
-        chart(
-            px.bar(
-                met,
-                x="method",
-                y="WAPE",
-                labels={"method": "Phương pháp", "WAPE": "WAPE (%)"},
-            ),
-            "So sánh WAPE các mô hình dự báo trực tiếp và đệ quy",
-        )
-        strategy = st.selectbox(
-            "Cách dự báo",
-            ["recursive"] + (["direct"] if model != "Moving Average" else []),
-            key="forecast_strategy",
-            format_func=lambda v: (
-                "Trực tiếp tổng horizon"
-                if v == "direct"
-                else "Đệ quy từng ngày rồi cộng"
-            ),
-        )
-        back = pd.read_csv(RES / "graduation_v1/backtest.csv")
-        bt = back[
-            back.product_id.eq(pid)
-            & back.model.eq(model)
-            & back.strategy.eq(strategy)
-            & back.horizon.eq(horizon)
-            & back.split.eq(split)
-        ].sort_values("origin")
-        if bt.empty:
-            st.info("Không có backtest phù hợp bộ lọc.")
-            return
-        latest = bt.iloc[-1]
-        st.metric(
-            f"Tổng dự báo nâng cấp {horizon} ngày tại mốc {latest.origin}",
-            f"{latest.forecast:.1f}",
-            border=True,
-        )
-        chart(
-            px.line(
-                bt,
-                x="origin",
-                y=["actual", "forecast"],
-                markers=True,
-                labels={
-                    "origin": "Mốc dự báo lịch sử",
-                    "value": f"Tổng lượng bán {horizon} ngày",
-                    "variable": "Chuỗi",
-                },
-            ),
-            "Backtest nâng cấp theo SKU trên tổng lượng bán từng horizon",
-        )
-        show(bt, "Backtest nâng cấp đúng SKU, mô hình, strategy, horizon và split")
-        download(bt, "backtest_nang_cap")
+    with advanced:
+        if new:
+            st.warning(
+                "Thực nghiệm thăm dò sau khi đã quan sát Test cũ. Chỉ dùng Validation chọn phương án; Test này không còn là holdout hoàn toàn mới."
+            )
+            met["method"] = met.model + " / " + met.strategy
+            chart(
+                px.bar(
+                    met,
+                    x="method",
+                    y="WAPE",
+                    labels={"method": "Phương pháp", "WAPE": "WAPE (%)"},
+                ),
+                "So sánh WAPE các mô hình dự báo trực tiếp và đệ quy",
+            )
+            strategy = st.selectbox(
+                "Cách dự báo",
+                ["recursive"] + (["direct"] if model != "Moving Average" else []),
+                key="forecast_strategy",
+                format_func=lambda v: (
+                    "Trực tiếp tổng horizon"
+                    if v == "direct"
+                    else "Đệ quy từng ngày rồi cộng"
+                ),
+            )
+            back = pd.read_csv(RES / "graduation_v1/backtest.csv")
+            bt = back[
+                back.product_id.eq(pid)
+                & back.model.eq(model)
+                & back.strategy.eq(strategy)
+                & back.horizon.eq(horizon)
+                & back.split.eq(split)
+            ].sort_values("origin")
+            if bt.empty:
+                st.info("Không có backtest phù hợp bộ lọc.")
+                return
+            latest = bt.iloc[-1]
+            st.metric(
+                f"Tổng dự báo nâng cấp {horizon} ngày tại mốc {latest.origin}",
+                f"{latest.forecast:.1f}",
+                border=True,
+            )
+            chart(
+                px.line(
+                    bt,
+                    x="origin",
+                    y=["actual", "forecast"],
+                    markers=True,
+                    labels={
+                        "origin": "Mốc dự báo lịch sử",
+                        "value": f"Tổng lượng bán {horizon} ngày",
+                        "variable": "Chuỗi",
+                    },
+                ),
+                "Backtest nâng cấp theo SKU trên tổng lượng bán từng horizon",
+            )
+            show(bt, "Backtest nâng cấp đúng SKU, mô hình, strategy, horizon và split")
+            download(bt, "backtest_nang_cap")
+            st.caption(
+                "Đây là tổng tại các mốc backtest đã lưu, không phải dự báo mới từ hôm nay. Direct không được chia thành chuỗi ngày giả định."
+            )
+        else:
+            bt = ctx.history(
+                "SELECT * FROM backtest WHERE product_id=? AND horizon=? AND split=? AND model=? ORDER BY origin",
+                (pid, horizon, split, model),
+            )
+            chart(
+                px.line(bt, x="origin", y=["actual", "forecast"], markers=True),
+                "Tổng lượng bán thực tế và dự báo tại các mốc đánh giá lịch sử",
+            )
         st.caption(
-            "Đây là tổng tại các mốc backtest đã lưu, không phải dự báo mới từ hôm nay. Direct không được chia thành chuỗi ngày giả định."
+            "Bias = trung bình (dự báo − thực tế), dương là dự báo cao. Moving Average vẫn được chọn bằng WAPE Validation; không giả định ML luôn tốt hơn."
         )
-    else:
-        bt = ctx.history(
-            "SELECT * FROM backtest WHERE product_id=? AND horizon=? AND split=? AND model=? ORDER BY origin",
-            (pid, horizon, split, model),
-        )
-        chart(
-            px.line(bt, x="origin", y=["actual", "forecast"], markers=True),
-            "Tổng lượng bán thực tế và dự báo tại các mốc đánh giá lịch sử",
-        )
-    st.caption(
-        "Bias = trung bình (dự báo − thực tế), dương là dự báo cao. Moving Average vẫn được chọn bằng WAPE Validation; không giả định ML luôn tốt hơn."
-    )
 
 
 def alerts(ctx):
@@ -220,6 +211,9 @@ def alerts(ctx):
     if frame.empty:
         st.info("Không có SKU phù hợp bộ lọc.")
         return
+    frame = frame.sort_values(
+        "order", ascending=False, kind="stable", na_position="last"
+    )
     show(
         frame,
         "Cảnh báo đầy đủ: tồn 0, chưa biết, thiếu dự báo, chậm bán và ngừng kinh doanh",
@@ -233,11 +227,12 @@ def alerts(ctx):
 def experiments(ctx):
     ctx.require_manager()
     with st.container(border=True, key="ui_card_experiment_filters"):
-        version = st.selectbox(
-            "Nguồn dự báo mô phỏng",
-            ["Dự báo recursive gốc", "Dự báo nâng cấp direct / recursive"],
-            key="experiment_version",
-        )
+        with st.expander("Nguồn dữ liệu nghiên cứu"):
+            version = st.selectbox(
+                "Nguồn dự báo mô phỏng",
+                ["Dự báo recursive gốc", "Dự báo nâng cấp direct / recursive"],
+                key="experiment_version",
+            )
         folder = RES / (
             "inventory_v1"
             if version == "Dự báo recursive gốc"
@@ -261,8 +256,17 @@ def experiments(ctx):
         )
     all_results = pd.read_csv(folder / "summary.csv")
     result = all_results[all_results.initial_fraction.eq(fraction)]
+    with st.expander("Bảng kết quả chi tiết"):
+        show(
+            result,
+            "Chi phí, fill rate và tồn cuối tuần bình quân trong kịch bản giả định",
+        )
+    st.caption("Tồn kho bình quân cuối tuần và chi phí theo từng chính sách")
     show(
-        result, "Chi phí, fill rate và tồn cuối tuần bình quân trong kịch bản giả định"
+        result[
+            ["model", "policy", "strategy", "total_cost", "fill_rate", "average_stock"]
+        ],
+        "So sánh chính sách",
     )
     chart(
         px.bar(
@@ -289,73 +293,88 @@ def experiments(ctx):
         "Tỷ lệ đáp ứng lượng bán theo chính sách và cách dự báo",
     )
     download(all_results, "ket_qua_mo_phong")
-    components = result.melt(
-        id_vars=["model", "policy", "strategy"],
-        value_vars=["holding_cost", "shortage_cost", "ordering_cost"],
-        var_name="component",
-        value_name="cost",
-    )
-    components["method"] = components.model + " / " + components.policy
-    chart(
-        px.bar(
-            components,
-            x="method",
-            y="cost",
-            color="component",
-            facet_col="strategy",
-            labels={
-                "method": "Mô hình / chính sách",
-                "cost": "Chi phí giả định",
-                "component": "Thành phần",
-            },
-        ),
-        "Thành phần chi phí giữ kho, thiếu hàng và đặt hàng",
-    )
-    path = pd.read_csv(folder / "simulation.csv")
-    path = path[path.initial_fraction.eq(fraction)]
-    paths = path.groupby(
-        ["model", "policy", "strategy", "week"], as_index=False
-    ).ending_stock.mean()
-    paths["method"] = paths.model + " / " + paths.policy
-    chart(
-        px.line(
-            paths,
-            x="week",
-            y="ending_stock",
-            color="method",
-            facet_col="strategy",
-            labels={
-                "week": "Tuần thử nghiệm",
-                "ending_stock": "Tồn cuối tuần bình quân/SKU",
-            },
-        ),
-        "Biến động tồn cuối tuần trong cùng kịch bản tồn đầu",
-    )
-    if (RES / "sensitivity.csv").exists():
-        st.subheader("Độ nhạy Lead Time và chi phí — kết quả gốc")
-        st.caption(
-            "Cùng 27 SKU và nhu cầu quan sát, tồn đầu 100%; chỉ thay tham số được ghi ở tên kịch bản. Không quy toàn bộ hiệu quả chính sách cho Machine Learning."
+    with st.expander("Phân tích nâng cao", key="inventory_advanced"):
+        components = result.melt(
+            id_vars=["model", "policy", "strategy"],
+            value_vars=["holding_cost", "shortage_cost", "ordering_cost"],
+            var_name="component",
+            value_name="cost",
         )
-        sensitivity = pd.read_csv(RES / "sensitivity.csv")
-        show(sensitivity)
+        components["method"] = components.model + " / " + components.policy
         chart(
             px.bar(
-                sensitivity,
-                x="scenario",
+                components,
+                x="method",
                 y="cost",
-                color="model",
-                barmode="group",
-                labels={"scenario": "Kịch bản giả định", "cost": "Tổng chi phí"},
+                color="component",
+                facet_col="strategy",
+                labels={
+                    "method": "Mô hình / chính sách",
+                    "cost": "Chi phí giả định",
+                    "component": "Thành phần",
+                },
             ),
-            "Độ nhạy chi phí theo Lead Time và giả định chi phí",
+            "Thành phần chi phí giữ kho, thiếu hàng và đặt hàng",
         )
-    show(
-        pd.read_csv(folder / "eligibility.csv"),
-        "Phạm vi SKU đủ điều kiện và lý do loại",
+        path = pd.read_csv(folder / "simulation.csv")
+        path = path[path.initial_fraction.eq(fraction)]
+        paths = path.groupby(
+            ["model", "policy", "strategy", "week"], as_index=False
+        ).ending_stock.mean()
+        paths["method"] = paths.model + " / " + paths.policy
+        chart(
+            px.line(
+                paths,
+                x="week",
+                y="ending_stock",
+                color="method",
+                facet_col="strategy",
+                labels={
+                    "week": "Tuần thử nghiệm",
+                    "ending_stock": "Tồn cuối tuần bình quân/SKU",
+                },
+            ),
+            "Biến động tồn cuối tuần trong cùng kịch bản tồn đầu",
+        )
+        if (RES / "sensitivity.csv").exists():
+            st.subheader("Độ nhạy Lead Time và chi phí — kết quả gốc")
+            st.caption(
+                "Cùng 27 SKU và nhu cầu quan sát, tồn đầu 100%; chỉ thay tham số được ghi ở tên kịch bản. Không quy toàn bộ hiệu quả chính sách cho Machine Learning."
+            )
+            sensitivity = pd.read_csv(RES / "sensitivity.csv")
+            show(sensitivity)
+            chart(
+                px.bar(
+                    sensitivity,
+                    x="scenario",
+                    y="cost",
+                    color="model",
+                    barmode="group",
+                    labels={"scenario": "Kịch bản giả định", "cost": "Tổng chi phí"},
+                ),
+                "Độ nhạy chi phí theo Lead Time và giả định chi phí",
+            )
+        show(
+            pd.read_csv(folder / "eligibility.csv"),
+            "Phạm vi SKU đủ điều kiện và lý do loại",
+        )
+        st.caption(
+            "Min-Max dùng trung bình 4 tuần trước Test, không phụ thuộc mô hình nên các dòng mô hình có cùng kết quả. Nhận hàng đầu tuần → đặt hàng → bán → tính giữ kho cuối tuần. Không suy ra ngày thiếu hàng chính xác từ mô phỏng tuần."
+        )
+        st.caption(
+            "Chi phí không bao gồm mua hàng hay định giá hàng đang đặt cuối kỳ. Tồn bình quân là trung bình tồn cuối tuần trên các SKU; chỉ có ý nghĩa dưới giả định mô phỏng."
+        )
+
+
+def planning(ctx):
+    ctx.require_manager()
+    forecast, risk, study = st.tabs(
+        ["Dự báo nhu cầu", "Cảnh báo và đề xuất nhập hàng", "Đánh giá và thực nghiệm"]
     )
-    st.caption(
-        "Min-Max dùng trung bình 4 tuần trước Test, không phụ thuộc mô hình nên các dòng mô hình có cùng kết quả. Nhận hàng đầu tuần → đặt hàng → bán → tính giữ kho cuối tuần. Không suy ra ngày thiếu hàng chính xác từ mô phỏng tuần."
-    )
-    st.caption(
-        "Chi phí không bao gồm mua hàng hay định giá hàng đang đặt cuối kỳ. Tồn bình quân là trung bình tồn cuối tuần trên các SKU; chỉ có ý nghĩa dưới giả định mô phỏng."
-    )
+    with forecast:
+        selection = forecasts(ctx)
+    with risk:
+        alerts(ctx)
+    with study:
+        evaluation(ctx, *selection)
+        experiments(ctx)

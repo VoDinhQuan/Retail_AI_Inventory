@@ -11,7 +11,7 @@ import sys
 import time
 import urllib.request
 import argparse
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
@@ -40,6 +40,7 @@ server = subprocess.Popen(
         "--server.port=8766",
         "--server.headless=true",
         "--server.enableAgentApi=true",
+        "--server.fileWatcherType=none",
     ],
     cwd=ROOT,
     env=env,
@@ -57,33 +58,35 @@ def select(page, label, value):
     container = page.get_by_test_id("stSelectbox").filter(has=field)
     if str(value) in [line.strip() for line in container.inner_text().splitlines()]:
         return
-    field.click()
-    field.fill(str(value))
-    page.get_by_role("option", name=str(value), exact=True).click()
+    # A dependent widget can be replaced by a Streamlit rerun (e.g. transfer).
+    for attempt in range(3):
+        field.click()
+        field.fill(str(value))
+        try:
+            page.get_by_role("option", name=str(value), exact=True).click(timeout=4000)
+            return
+        except PlaywrightTimeout:
+            if attempt == 2:
+                raise
+            page.keyboard.press("Escape")
+            page.get_by_test_id("stStatusWidget").wait_for(state="hidden")
 
 
 def ready(page, title):
     page.get_by_role("heading", name=title, exact=True).wait_for(timeout=30000)
     page.locator('[data-testid="stStatusWidget"]').wait_for(
-        state="hidden", timeout=30000
+        state="hidden", timeout=90000
     )
     page.locator('[data-testid="stRadio"]').first.wait_for(timeout=30000)
     markers = {
-        "Tổng quan": "Đơn vị tiền tệ nguồn chưa xác định. Tồn 0 chỉ tính cặp đã ghi nhận; cặp chưa có tồn vẫn là chưa biết.",
-        "Sản phẩm và tồn kho": "Lịch sử bán, snapshot và tình trạng chậm bán",
-        "Nhập – xuất – kiểm kê": "Lọc trạng thái phiếu",
-        "Dự báo AI/ML": "Bias = trung bình (dự báo − thực tế), dương là dự báo cao. Moving Average vẫn được chọn bằng WAPE Validation; không giả định ML luôn tốt hơn.",
-        "Cảnh báo và đề xuất nhập hàng": "Lượng đề xuất bằng 0 khi chưa chạm ROP hoặc SKU ngừng kinh doanh; ô trống nghĩa là chưa đủ dữ liệu. Khoảng bù mục tiêu chưa phải đơn đặt hàng. Mọi số ngày đều tính từ mốc lịch sử, không phải hôm nay.",
-        "Thực nghiệm tồn kho": "Chi phí không bao gồm mua hàng hay định giá hàng đang đặt cuối kỳ. Tồn bình quân là trung bình tồn cuối tuần trên các SKU; chỉ có ý nghĩa dưới giả định mô phỏng.",
+        "Sản phẩm và tồn kho": ("textbox", "Tìm mã hoặc tên sản phẩm"),
+        "Quản trị": ("button", "Lưu sản phẩm"),
     }
     if title in markers:
-        page.get_by_text(markers[title], exact=True).wait_for(timeout=30000)
-    if title == "Báo cáo thống kê":
-        page.get_by_test_id("stDownloadButton").nth(2).wait_for(timeout=30000)
-    if title == "Quản trị":
-        page.get_by_role("button", name="Lưu sản phẩm", exact=True).wait_for(
-            timeout=30000
-        )
+        role, label = markers[title]
+        page.get_by_role(role, name=label, exact=True).wait_for()
+    if title.startswith("Tổng quan"):
+        page.locator(".js-plotly-plot .main-svg").first.wait_for()
     errors = page.locator('[data-testid="stException"]').all_text_contents()
     assert not errors, errors
 
@@ -98,6 +101,9 @@ def screenshot(page, name):
     page.evaluate(
         "()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))"
     )
+    for chart in page.get_by_test_id("stPlotlyChart").all():
+        if chart.is_visible():
+            chart.locator(".main-svg").first.wait_for()
     page.screenshot(path=str(TEST / name), full_page=True)
     page.set_viewport_size({"width": 1440, "height": 1050})
 
@@ -111,12 +117,13 @@ def login(page, user, password):
     page.get_by_role("textbox", name="Tên đăng nhập", exact=True).fill(user)
     page.get_by_role("textbox", name="Mật khẩu", exact=True).fill(password)
     page.get_by_role("button", name="Đăng nhập", exact=True).click()
-    ready(page, "Tổng quan")
+    ready(page, "Tổng quan" if user == "manager" else "Tổng quan cửa hàng")
 
 
 def post_document(page, kind, product, quantity, source=None, destination=None):
     """Drive the existing form and approve the new pending line on the test DB."""
-    navigate(page, "Nhập – xuất – kiểm kê")
+    navigate(page, "Giao dịch kho")
+    page.get_by_role("tab", name="Tạo phiếu").click()
     if source is not None:
         select(page, "Kho nguồn", source)
     select(page, "Loại phiếu", kind)
@@ -137,11 +144,15 @@ def post_document(page, kind, product, quantity, source=None, destination=None):
         time.sleep(0.1)
     else:
         raise AssertionError("UI did not create a new pending document")
-    ready(page, "Nhập – xuất – kiểm kê")
+    ready(page, "Giao dịch kho")
+    page.get_by_role("tab", name="Lịch sử và duyệt phiếu").click()
     select(page, "Phiếu chờ duyệt", str(mid))
     page.get_by_role("button", name="Duyệt và cập nhật tồn", exact=True).click()
     page.get_by_text("Đã lưu thay đổi.", exact=True).wait_for()
-    ready(page, "Nhập – xuất – kiểm kê")
+    ready(page, "Giao dịch kho")
+    page.get_by_role("button", name="Duyệt và cập nhật tồn", exact=True).wait_for(
+        state="hidden"
+    )
     with closing(sqlite3.connect(TEST / "demo.db")) as db:
         assert (
             db.execute("SELECT status FROM movements WHERE id=?", (mid,)).fetchone()[0]
@@ -205,21 +216,63 @@ try:
             labels = page.locator('[data-testid="stRadio"] label').all_text_contents()[
                 1:
             ]
-            assert len(labels) == (8 if user == "manager" else 5), (user, labels)
+            assert len(labels) == (5 if user == "manager" else 4), (user, labels)
             for i, title in enumerate(labels):
                 navigate(page, title)
                 screenshot(page, f"{user}_{i+1}.png")
+                for tab in page.get_by_role("tab").all():
+                    tab.click()
+                    assert tab.get_attribute("aria-selected") == "true"
+                    results.append(
+                        dict(
+                            check="tab",
+                            actor=user,
+                            page=title,
+                            tab=tab.inner_text(),
+                            status="passed",
+                        )
+                    )
                 results.append(
                     dict(check="page", actor=user, page=title, status="passed")
                 )
             if user == "manager":
                 navigate(page, "Quản trị")
                 for section in ["Danh mục", "Nhà cung cấp", "Tài khoản", "Sản phẩm"]:
-                    page.get_by_text(section, exact=True).last.click()
+                    page.locator(".st-key-admin_section").get_by_text(
+                        section, exact=True
+                    ).click()
                     page.locator('[data-testid="stStatusWidget"]').wait_for(
                         state="hidden"
                     )
                     assert page.locator('[data-testid="stException"]').count() == 0
+                    if section == "Danh mục":
+                        page.get_by_role("textbox", name="Tên", exact=True).fill(
+                            "Chromium category"
+                        )
+                        page.get_by_role(
+                            "button", name="Lưu danh mục", exact=True
+                        ).click()
+                        select(page, "Mục cần sửa", "Chromium category")
+                        page.get_by_role(
+                            "button", name="Xóa mục chưa được sử dụng"
+                        ).click()
+                    if section == "Tài khoản":
+                        page.get_by_role(
+                            "textbox", name="Tên tài khoản", exact=True
+                        ).fill("chromium_staff")
+                        page.get_by_role(
+                            "textbox", name="Mật khẩu (để trống khi giữ mật khẩu cũ)"
+                        ).fill("LocalTest123!")
+                        page.get_by_role(
+                            "button", name="Lưu tài khoản", exact=True
+                        ).click()
+                        select(page, "Tài khoản cần sửa", "chromium_staff")
+                        assert (
+                            page.get_by_role(
+                                "textbox", name="Tên tài khoản", exact=True
+                            ).input_value()
+                            == "chromium_staff"
+                        )
                     results.append(
                         dict(check="admin_section", section=section, status="passed")
                     )
@@ -231,7 +284,8 @@ try:
                 "SELECT product_id,qty FROM operational_stock WHERE store_id='STR-1006' AND qty>=10 ORDER BY product_id LIMIT 1"
             ).fetchone()
         login(page, "staff", "Staff123!")
-        navigate(page, "Nhập – xuất – kiểm kê")
+        navigate(page, "Giao dịch kho")
+        page.get_by_role("tab", name="Tạo phiếu").click()
         select(page, "SKU", pid)
         page.get_by_role(
             "spinbutton", name="Số lượng (kiểm kê: số đếm thực tế)", exact=True
@@ -258,7 +312,8 @@ try:
             )
         page.get_by_role("button", name="Đăng xuất", exact=True).click()
         login(page, "manager", "Manager123!")
-        navigate(page, "Nhập – xuất – kiểm kê")
+        navigate(page, "Giao dịch kho")
+        page.get_by_role("tab", name="Lịch sử và duyệt phiếu").click()
         page.get_by_role("combobox", name="Phiếu chờ duyệt", exact=True).wait_for()
         page.get_by_role("button", name="Duyệt và cập nhật tồn", exact=True).click()
         page.get_by_text("Đã lưu thay đổi.", exact=True).wait_for()
@@ -332,29 +387,35 @@ try:
         page.get_by_role("textbox", name="Tìm mã hoặc tên sản phẩm", exact=True).press(
             "Enter"
         )
+        select(page, "Trạng thái kinh doanh", "Đang kinh doanh")
         ready(page, "Sản phẩm và tồn kho")
         screenshot(page, "store_search.png")
         results.append(dict(check="store_scope_and_product_search", status="passed"))
-        navigate(page, "Dự báo AI/ML")
+        navigate(page, "Dự báo và tối ưu tồn kho")
         select(page, "Phương pháp", "Random Forest")
         select(page, "Khoảng dự báo (ngày)", "14")
+        page.get_by_role("tab", name="Đánh giá và thực nghiệm").click()
+        page.locator(".st-key-forecast_advanced summary").click()
         select(page, "Bộ kết quả", "Nâng cấp sau khi đã xem Test")
         select(page, "Cách dự báo", "Trực tiếp tổng horizon")
-        ready(page, "Dự báo AI/ML")
+        ready(page, "Dự báo và tối ưu tồn kho")
         screenshot(page, "direct_backtest.png")
         results.append(dict(check="upgraded_direct_backtest_controls", status="passed"))
-        navigate(page, "Cảnh báo và đề xuất nhập hàng")
+        page.get_by_role("tab", name="Cảnh báo và đề xuất nhập hàng").click()
         with closing(sqlite3.connect(TEST / "demo.db")) as db:
             supplier = db.execute(
                 "SELECT name FROM suppliers ORDER BY name DESC LIMIT 1"
             ).fetchone()[0]
         select(page, "Nhà cung cấp (Lead Time giả định)", supplier)
-        ready(page, "Cảnh báo và đề xuất nhập hàng")
+        ready(page, "Dự báo và tối ưu tồn kho")
         results.append(dict(check="supplier_filter", status="passed"))
-        navigate(page, "Báo cáo thống kê")
+        navigate(page, "Giao dịch kho")
+        page.get_by_role("tab", name="Báo cáo nhập – xuất – tồn").click()
         screenshot(page, "receipt_report.png")
         with page.expect_download() as pending_download:
-            page.get_by_test_id("stDownloadButton").nth(1).get_by_role("button").click()
+            page.get_by_role(
+                "tabpanel", name="Báo cáo nhập – xuất – tồn"
+            ).get_by_test_id("stDownloadButton").first.get_by_role("button").click()
         download = pending_download.value
         download.save_as(TEST / "stock_report.csv")
         assert (TEST / "stock_report.csv").stat().st_size > 0

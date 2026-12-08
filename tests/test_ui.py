@@ -30,7 +30,18 @@ def test_login_and_every_allowed_page(app, username, password):
     app.button(key="login_submit").click().run()
     assert not app.exception
     options = list(app.radio(key="navigation").options)
-    assert len(options) == (8 if username == "manager" else 5)
+    expected = [
+        "Tổng quan" if username == "manager" else "Tổng quan cửa hàng",
+        "Sản phẩm và tồn kho",
+        "Giao dịch kho",
+    ]
+    expected += (
+        ["Dự báo và tối ưu tồn kho", "Quản trị"]
+        if username == "manager"
+        else ["Cảnh báo và đề xuất nhập hàng"]
+    )
+    assert options == expected
+    assert len(app.metric) == 4
     for page in options:
         app.radio(key="navigation").set_value(page).run()
         assert not app.exception, (page, [e.message for e in app.exception])
@@ -74,7 +85,7 @@ def test_catalog_crud_and_product_editor_selection(app):
 def test_new_forecast_and_inventory_results(app):
     app.session_state["user"] = "manager"
     app.run()
-    app.radio(key="navigation").set_value("Dự báo AI/ML").run()
+    app.radio(key="navigation").set_value("Dự báo và tối ưu tồn kho").run()
     app.selectbox(key="forecast_version").set_value(
         "Nâng cấp sau khi đã xem Test"
     ).run()
@@ -82,7 +93,7 @@ def test_new_forecast_and_inventory_results(app):
         app.selectbox(key="forecast_horizon").set_value(span).run()
         assert not app.exception and not app.error
         assert app.warning
-    app.radio(key="navigation").set_value("Thực nghiệm tồn kho").run()
+    app.radio(key="navigation").set_value("Dự báo và tối ưu tồn kho").run()
     app.selectbox(key="experiment_version").set_value(
         "Dự báo nâng cấp direct / recursive"
     ).run()
@@ -112,7 +123,7 @@ def test_store_filters_empty_results_and_supplier_lead_state(app):
         ]
         con.execute("UPDATE suppliers SET lead_days=3 WHERE name=?", (names[0],))
         con.execute("UPDATE suppliers SET lead_days=14 WHERE name=?", (names[1],))
-    app.radio(key="navigation").set_value("Cảnh báo và đề xuất nhập hàng").run()
+    app.radio(key="navigation").set_value("Dự báo và tối ưu tồn kho").run()
     app.selectbox(key="alert_supplier").set_value(names[0]).run()
     app.slider(key=f"alert_lead_{names[0]}_3").set_value(10).run()
     app.selectbox(key="alert_supplier").set_value(names[1]).run()
@@ -137,7 +148,7 @@ def test_role_change_and_disabled_account_during_session(app):
         )
     app.run()
     assert not app.exception
-    assert len(app.radio(key="navigation").options) == 5
+    assert len(app.radio(key="navigation").options) == 4
     assert "Quản trị" not in app.radio(key="navigation").options
     with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
         con.execute("UPDATE users SET active=0 WHERE username='manager'")

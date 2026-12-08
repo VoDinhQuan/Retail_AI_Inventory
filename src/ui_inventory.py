@@ -14,84 +14,33 @@ def overview(ctx):
         total = business_totals(ctx.con, ctx.user, ctx.store)
         inventory = inventory_view(ctx.con, ctx.user, ctx.store)
         alerts = alert_view(ctx.con, ctx.user, ctx.store, _pairs=inventory)
-    business = [
-        ("Doanh thu ròng lịch sử", f"{total['revenue']:,.0f}"),
-        ("Lượng bán ra quan sát", f"{total['gross_sales']:,.0f}"),
-        ("SKU trong phạm vi", f"{inventory.product_id.nunique():,}"),
-        (
-            "Cửa hàng trong phạm vi",
-            f"{1 if ctx.store else inventory.store_id.nunique():,}",
-        ),
-    ]
-    health = [
-        ("Tồn demo đã biết", f"{inventory.qty.sum():,.0f}"),
-        ("Cặp SKU–kho tồn 0", f"{inventory.qty.eq(0).sum():,}"),
-        ("SKU có nguy cơ thiếu", f"{alerts.risk.isin(['Cao','Trung bình']).sum():,}"),
-        (
-            "SKU dư mức mục tiêu",
-            f"{alerts.get('excess_units',pd.Series(dtype=float)).gt(0).sum():,}",
-        ),
-    ]
-    if ctx.manager:
-        section(
-            "Hiệu quả kinh doanh",
-            "Toàn kỳ dữ liệu lịch sử · Đơn vị tiền tệ nguồn chưa xác định",
-        )
-        metric_row(business, "business")
+    summary, report = st.tabs(["Chỉ số chính", "Báo cáo kinh doanh"])
+    with report:
+        with st.expander("Doanh thu, giá vốn và lợi nhuận theo tháng"):
+            business_report(ctx)
+    with summary:
         metric_row(
             [
-                ("Giá vốn bán", f"{total['cogs']:,.0f}"),
-                ("Lợi nhuận gộp", f"{total['gross_profit']:,.0f}"),
+                ("Doanh thu ròng lịch sử", f"{total['revenue']:,.0f}"),
+                ("Lượng bán ra quan sát", f"{total['gross_sales']:,.0f}"),
+                ("Tồn kho demo đã biết", f"{inventory.qty.sum():,.0f}"),
                 (
-                    "Biên lợi nhuận gộp",
-                    (
-                        f"{total['gross_margin']:.2f}%"
-                        if total["gross_margin"] is not None
-                        else "Chưa có"
-                    ),
+                    "Sản phẩm có nguy cơ thiếu hàng",
+                    f"{alerts.risk.isin(['Cao','Trung bình']).sum():,}",
                 ),
             ],
-            "financial",
+            "overview",
         )
-    section(
-        "Sức khỏe tồn kho" if ctx.manager else "Tình hình kho được phân công",
-        "Trạng thái vận hành demo · không phải tồn kho trực tiếp của doanh nghiệp",
-    )
-    metric_row(health, "inventory")
-    assessed = alerts.risk.isin(["Cao", "Trung bình", "Thấp"]).sum()
-    with st.container(border=True, key="ui_card_coverage"):
-        left, right = st.columns([2, 1])
-        with left:
-            st.markdown("**Độ bao phủ đánh giá rủi ro**")
-            st.caption(
-                f"{assessed:,}/{len(alerts):,} SKU có mức rủi ro Cao / Trung bình / Thấp; các SKU còn lại không mặc định an toàn."
-            )
-            st.progress(float(assessed / len(alerts)) if len(alerts) else 0.0)
-        with right:
-            st.metric(
-                "SKU chưa đủ dữ liệu", f"{alerts.risk.eq('Chưa đánh giá').sum():,}"
-            )
         st.caption(
-            f"{inventory.qty.isna().sum():,} dòng chưa có số tồn. Cảnh báo dùng Lead Time nhà cung cấp, review 7 ngày, buffer 25%."
+            f"{inventory.product_id.nunique():,} SKU · {1 if ctx.store else inventory.store_id.nunique()} cửa hàng · Đơn vị tiền tệ nguồn chưa xác định."
         )
-    if not ctx.manager:
-        section(
-            "Giao dịch gần đây",
-            "Chỉ kho được phân công · mở trang Nhập – xuất – kiểm kê để thao tác",
+        st.info(
+            f"{inventory.loc[inventory.qty.isna(), 'product_id'].nunique():,} SKU có kho chưa biết tồn. {alerts.risk.eq('Chưa đánh giá').sum():,} SKU chưa đủ dữ liệu đánh giá rủi ro."
         )
-        recent = ctx.query(
-            "SELECT id,kind,product_id,qty,status,created_at FROM movements WHERE store_id=? OR destination=? ORDER BY id DESC LIMIT 5",
-            (ctx.store, ctx.store),
-        )
-        if recent.empty:
-            st.info("Chưa có phiếu tại kho được phân công.")
-        else:
-            show(recent, "Năm giao dịch gần nhất tại kho được phân công")
-        with st.expander("Hiệu quả bán hàng lịch sử tại cửa hàng"):
-            metric_row(business, "store_business")
-    section(
-        "Phân tích kinh doanh", "Doanh thu và danh mục cùng phạm vi cửa hàng đã chọn"
-    )
+        overview_charts(ctx)
+
+
+def overview_charts(ctx):
     frame = ctx.history(
         "SELECT substr(date,1,7) month,SUM(revenue) revenue,SUM(gross_sales) units FROM sales"
         + ctx.scope
@@ -99,9 +48,9 @@ def overview(ctx):
         ctx.args,
     )
     categories = ctx.history(
-        "SELECT p.category,SUM(s.revenue) revenue FROM sales s JOIN historical.products p USING(product_id)"
+        "SELECT p.category,SUM(s.gross_sales) units FROM sales s JOIN historical.products p USING(product_id)"
         + (" WHERE s.store_id=?" if ctx.store else "")
-        + " GROUP BY p.category ORDER BY revenue DESC LIMIT 10",
+        + " GROUP BY p.category ORDER BY units DESC LIMIT 10",
         ctx.args,
     )
     line, bar = st.columns([1.1, 1], gap="medium")
@@ -123,11 +72,11 @@ def overview(ctx):
 
         figure = px.bar(
             categories,
-            x="revenue",
+            x="units",
             y="category",
             orientation="h",
-            labels={"category": "", "revenue": "Doanh thu ròng"},
-            title="Danh mục dẫn đầu",
+            labels={"category": "", "units": "Lượng bán ra (sản phẩm)"},
+            title="Danh mục bán chạy",
         )
         figure.update_yaxes(
             tickvals=categories.category,
@@ -137,134 +86,147 @@ def overview(ctx):
             ],
             automargin=True,
         )
-        chart(figure, "Doanh thu danh mục đúng phạm vi cửa hàng đã chọn", height=360)
-    with st.expander("Chi tiết doanh thu theo tháng"):
-        show(frame)
-        st.caption(
-            f"Hàng trả: {total['returns']:,.0f} • Bán ròng: {total['net_sales']:,.0f}"
-        )
-    st.caption(
-        f"Giá trị tồn demo có giá vốn: {inventory.stock_value.sum():,.0f}; {(inventory.qty.notna() & inventory.unit_cost.isna()).sum():,} cặp có số tồn nhưng chưa có giá vốn, không gán giá vốn 0."
-    )
-    st.caption(
-        "Đơn vị tiền tệ nguồn chưa xác định. Tồn 0 chỉ tính cặp đã ghi nhận; cặp chưa có tồn vẫn là chưa biết."
-    )
+        chart(figure, "Lượng bán theo danh mục trong phạm vi đã chọn", height=360)
 
 
 def products(ctx):
-    section(
-        "Danh mục hàng hóa",
-        "Tìm kiếm và lọc trong phạm vi đã chọn · tồn chưa biết được giữ riêng",
-    )
-    with st.container(border=True, key="ui_card_product_filters"):
-        term = st.text_input("Tìm mã hoặc tên sản phẩm", key="products_search")
-        display = inventory_view(ctx.con, ctx.user, ctx.store)
-        display = display[
-            display.product_id.str.contains(term, case=False, regex=False)
-            | display.description.fillna("").str.contains(term, case=False, regex=False)
-        ]
-        c1, c2, c3, c4 = st.columns(4)
-        division = c1.selectbox(
-            "Ngành hàng",
-            ["Tất cả"] + sorted(display.division.dropna().unique()),
-            key="products_division",
-        )
-        if division != "Tất cả":
-            display = display[display.division.eq(division)]
-        category = c2.selectbox(
-            "Danh mục",
-            ["Tất cả"] + sorted(display.category.dropna().unique()),
-            key="products_category",
-        )
-        if category != "Tất cả":
-            display = display[display.category.eq(category)]
-        stock_state = c3.selectbox(
-            "Trạng thái tồn",
-            ["Tất cả", "Còn hàng", "Hết hàng", "Chưa biết tồn", "Chưa gắn kho"],
-            key="products_stock_state",
-        )
-        active = c4.selectbox(
-            "Trạng thái kinh doanh",
-            ["Tất cả", "Đang kinh doanh", "Ngừng kinh doanh"],
-            key="products_active",
-        )
-        if stock_state != "Tất cả":
-            display = display[display.stock_state.eq(stock_state)]
-        if active != "Tất cả":
-            display = display[display.active.eq(int(active == "Đang kinh doanh"))]
-    st.caption(
-        f"{display.product_id.nunique():,} SKU phù hợp. Cửa hàng chỉ liệt kê cặp từng ghi nhận hoặc đã xác lập tồn demo; không đưa SKU chưa từng có tại kho thành tồn chưa biết."
-    )
-    show(
-        display[
-            [
-                "product_id",
-                "description",
-                "supplier",
-                "store_id",
-                "qty",
-                "stock_state",
-                "active",
+    listing, analysis = st.tabs(["Danh sách sản phẩm", "Phân tích tồn kho"])
+    with listing:
+        with st.container(border=True, key="ui_card_product_filters"):
+            term = st.text_input("Tìm mã hoặc tên sản phẩm", key="products_search")
+            display = inventory_view(ctx.con, ctx.user, ctx.store)
+            display = display[
+                display.product_id.str.contains(term, case=False, regex=False)
+                | display.description.fillna("").str.contains(
+                    term, case=False, regex=False
+                )
             ]
-        ],
-        "Sản phẩm và tồn kho demo; ô trống là chưa biết",
-    )
-    download(display, "san_pham_ton_kho")
-    if display.empty:
-        st.info("Không có sản phẩm phù hợp bộ lọc.")
-        return
-    with st.expander("Lịch sử bán, snapshot và tình trạng chậm bán"):
+            c1, c2, c3, c4 = st.columns(4)
+            division = c1.selectbox(
+                "Ngành hàng",
+                ["Tất cả"] + sorted(display.division.dropna().unique()),
+                key="products_division",
+            )
+            if division != "Tất cả":
+                display = display[display.division.eq(division)]
+            category = c2.selectbox(
+                "Danh mục",
+                ["Tất cả"] + sorted(display.category.dropna().unique()),
+                key="products_category",
+            )
+            if category != "Tất cả":
+                display = display[display.category.eq(category)]
+            stock_state = c3.selectbox(
+                "Trạng thái tồn",
+                ["Tất cả", "Còn hàng", "Hết hàng", "Chưa biết tồn", "Chưa gắn kho"],
+                key="products_stock_state",
+            )
+            active = c4.selectbox(
+                "Trạng thái kinh doanh",
+                ["Tất cả", "Đang kinh doanh", "Ngừng kinh doanh"],
+                key="products_active",
+            )
+            if stock_state != "Tất cả":
+                display = display[display.stock_state.eq(stock_state)]
+            if active != "Tất cả":
+                display = display[display.active.eq(int(active == "Đang kinh doanh"))]
+        st.caption(
+            f"{display.product_id.nunique():,} SKU phù hợp. Cửa hàng chỉ liệt kê cặp từng ghi nhận hoặc đã xác lập tồn demo; không đưa SKU chưa từng có tại kho thành tồn chưa biết."
+        )
         show(
             display[
                 [
                     "product_id",
+                    "description",
+                    "supplier",
                     "store_id",
-                    "has_sales",
-                    "has_inventory",
-                    "has_snapshot",
-                    "is_demo_product",
-                    "recent_units",
-                    "last_sale",
-                    "days_since_sale",
-                    "slow_moving",
+                    "qty",
+                    "stock_state",
+                    "active",
                 ]
-            ]
+            ],
+            "Sản phẩm và tồn kho demo; ô trống là chưa biết",
         )
-    if ctx.manager:
-        choice = st.selectbox(
-            "Phân tích lịch sử toàn hệ thống",
-            ["ABC", "Hàng chậm bán", "Biến động bất thường", "Luân chuyển gần đúng"],
-        )
-        a = ctx.history("SELECT * FROM analytics")
-        a = a[a.product_id.isin(display.product_id)]
-        if choice == "ABC":
-            chart(
-                px.bar(
-                    a.groupby("abc", as_index=False).revenue.sum(), x="abc", y="revenue"
-                ),
-                "Doanh thu theo nhóm ABC",
+        download(display, "san_pham_ton_kho")
+        if display.empty:
+            st.info("Không có sản phẩm phù hợp bộ lọc.")
+            return
+    with analysis:
+        with st.expander("Lịch sử bán, snapshot và tình trạng chậm bán"):
+            show(
+                display[
+                    [
+                        "product_id",
+                        "store_id",
+                        "has_sales",
+                        "has_inventory",
+                        "has_snapshot",
+                        "is_demo_product",
+                        "recent_units",
+                        "last_sale",
+                        "days_since_sale",
+                        "slow_moving",
+                    ]
+                ]
             )
-        elif choice == "Hàng chậm bán":
-            show(a[a.slow_moving.eq(1)])
-        elif choice == "Biến động bất thường":
-            show(a[a.unusual.eq(1)])
-        elif (RES / "turnover.csv").exists():
-            turnover = pd.read_csv(RES / "turnover.csv")
-            show(turnover[turnover.product_id.isin(display.product_id)])
-        st.caption(
-            "Hàng chậm: còn tồn ghi nhận, ≥30 ngày không bán. Turnover là proxy trên phần tồn đã biết, không phải tuổi hàng hay vòng quay chính xác."
-        )
+        if ctx.manager:
+            choice = st.selectbox(
+                "Phân tích lịch sử toàn hệ thống",
+                [
+                    "ABC",
+                    "Hàng chậm bán",
+                    "Biến động bất thường",
+                    "Luân chuyển gần đúng",
+                ],
+            )
+            a = ctx.history("SELECT * FROM analytics")
+            a = a[a.product_id.isin(display.product_id)]
+            if choice == "ABC":
+                chart(
+                    px.bar(
+                        a.groupby("abc", as_index=False).revenue.sum(),
+                        x="abc",
+                        y="revenue",
+                    ),
+                    "Doanh thu theo nhóm ABC",
+                )
+            elif choice == "Hàng chậm bán":
+                show(a[a.slow_moving.eq(1)])
+            elif choice == "Biến động bất thường":
+                show(a[a.unusual.eq(1)])
+            elif (RES / "turnover.csv").exists():
+                turnover = pd.read_csv(RES / "turnover.csv")
+                show(turnover[turnover.product_id.isin(display.product_id)])
+            st.caption(
+                "Hàng chậm: còn tồn ghi nhận, ≥30 ngày không bán. Turnover là proxy trên phần tồn đã biết, không phải tuổi hàng hay vòng quay chính xác."
+            )
 
 
 def movements(ctx):
-    section("Tạo phiếu kho", "Nhập, xuất, kiểm kê và điều chuyển theo quyền được cấp")
+    entry, history, report = st.tabs(
+        ["Tạo phiếu", "Lịch sử và duyệt phiếu", "Báo cáo nhập – xuất – tồn"],
+        key="movement_tabs",
+        on_change="rerun",
+    )
+    if entry.open:
+        with entry:
+            movement_form(ctx)
+    elif history.open:
+        with history:
+            movement_history(ctx)
+    elif report.open:
+        with report:
+            stock_reports(ctx)
+
+
+def movement_form(ctx):
     stores = ctx.query(
         "SELECT store_id FROM stores ORDER BY store_id"
     ).store_id.tolist()
     ids = ctx.query(
         "SELECT product_id FROM products WHERE active=1 ORDER BY product_id"
     ).product_id.tolist()
-    with st.container(key="ui_card_movement_form"), st.form("movement_form"):
+    with st.container(key="ui_card_movement_form", border=True):
         c1, c2 = st.columns(2)
         source = c1.selectbox(
             "Kho nguồn", stores if ctx.manager else [ctx.store], key="move_source"
@@ -278,6 +240,7 @@ def movements(ctx):
             )[k],
             key="move_kind",
         )
+    with st.form("movement_form"):
         product_col, quantity_col = st.columns([3, 1])
         pid = product_col.selectbox("SKU", ids, key="move_product")
         qty = quantity_col.number_input(
@@ -287,7 +250,7 @@ def movements(ctx):
             st.selectbox(
                 "Kho nhận (dùng cho điều chuyển)", stores, key="move_destination"
             )
-            if ctx.manager
+            if kind == "TRANSFER"
             else None
         )
         note = st.text_input("Ghi chú", key="move_note")
@@ -310,6 +273,9 @@ def movements(ctx):
     st.caption(
         "Chỉ cập nhật tồn khi Quản lý duyệt. Kho chưa có số tồn phải kiểm kê trước khi nhập, xuất hoặc điều chuyển."
     )
+
+
+def movement_history(ctx):
     sql = "SELECT * FROM movements"
     params = ()
     if ctx.store:
@@ -345,7 +311,7 @@ def movements(ctx):
     download(frame, "phieu_kho")
 
 
-def reports(ctx):
+def business_report(ctx):
     section(
         "Kết quả kinh doanh",
         "Doanh thu, giá vốn, lượng bán và hàng trả trong dữ liệu lịch sử",
@@ -359,6 +325,9 @@ def reports(ctx):
     st.subheader("Doanh thu và lượng bán lịch sử")
     show(frame)
     download(frame, "bao_cao_ban_hang")
+
+
+def stock_reports(ctx):
     st.subheader("Nhập – xuất – tồn demo")
     st.caption(
         "Kỳ báo cáo từ thời điểm migration v1 đến hiện tại. Tồn đầu + nhập − xuất + điều chỉnh = tồn cuối. Điều chuyển ghi tại cả hai kho; tồn đầu chưa biết giữ trống."
