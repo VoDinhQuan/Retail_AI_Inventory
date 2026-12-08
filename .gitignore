@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.vscode/
+.idea/
+.env
+.streamlit/secrets.toml
+*.log
+*.tmp
+*.db-wal
+*.db-shm
+data/raw/
+data/*.db

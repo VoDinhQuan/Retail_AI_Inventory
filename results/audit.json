@@ -1,0 +1,17 @@
+{
+  "sales_rows": 125751,
+  "inventory_rows": 284755,
+  "products": 2326,
+  "stores": 40,
+  "pairs": 63556,
+  "negative_stock": 1380,
+  "open_intervals": 22701,
+  "selected": 100,
+  "training_rows": 18200,
+  "simulation_skus": 27,
+  "best_validation_7d": "Moving Average",
+  "train_end": "2025-12-28",
+  "validation_end": "2026-03-01",
+  "data_end": "2026-04-24",
+  "forecast_scope": "pooled SKU; observed gross sales proxy; recursive daily; fixed train fit"
+}

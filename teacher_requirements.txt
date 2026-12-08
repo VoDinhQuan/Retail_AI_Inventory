@@ -1,0 +1,51 @@
+Các chức năng AI/ML – Trọng tâm của đề tài - Ưu tiên số 1 
+1. Dự báo nhu cầu hàng hóa (Demand Forecasting)
+- Dự báo số lượng tiêu thụ trong 7, 14 hoặc 30 ngày tới.
+- Dự báo theo từng sản phẩm.
+- Hiển thị biểu đồ thực tế và dự báo.
+
+2. Dự đoán nguy cơ thiếu hàng (Stockout Prediction)
+- Xác định sản phẩm có nguy cơ hết hàng.
+- Ước tính thời điểm hết hàng.
+- Phân loại mức độ rủi ro: thấp, trung bình, cao.
+
+3. Đề xuất số lượng nhập hàng 
+- Tính toán lượng hàng cần nhập.
+- Xem xét tồn kho hiện tại.
+- Xem xét nhu cầu dự báo.
+- Tính đến thời gian giao hàng của nhà cung cấp.
+- Đề xuất thời điểm đặt hàng.
+
+4. Phân tích hàng tồn kho (Inventory Analytics)
+- Phân nhóm hàng hóa ABC.
+- Phát hiện hàng tồn lâu.
+- Phát hiện sản phẩm có nhu cầu biến động bất thường.
+- Phân tích tốc độ luân chuyển hàng hóa.
+
+Các chức năng khác trong hệ thống - ưu tiên số 2 
+Actor 1: Quản lý
+M01	Đăng nhập, phân quyền	Đăng nhập và quản lý quyền truy cập
+M02	Dashboard tổng quan	Theo dõi doanh thu, lượng bán, tồn kho, sản phẩm sắp hết
+M03	Quản lý sản phẩm	Thêm, sửa, xóa, tìm kiếm sản phẩm
+M04	Quản lý danh mục	Quản lý nhóm sản phẩm, thương hiệu, đơn vị tính
+M06	Quản lý nhân viên	Tạo tài khoản, phân quyền nhân viên
+M07	Quản lý kho		Theo dõi số lượng tồn kho theo sản phẩm
+M08	Quản lý nhập hàng	Tạo, duyệt và theo dõi phiếu nhập
+M09	Quản lý xuất hàng	Theo dõi xuất hàng, bán hàng và điều chuyển
+M11	Dự báo nhu cầu sản phẩm	Dự báo số lượng bán theo ngày, tuần, tháng
+M12	Phân tích kết quả dự báo	Xem biểu đồ, sai số và so sánh mô hình ML
+M13	Tối ưu hóa tồn kho	Tính tồn kho an toàn, điểm đặt hàng lại và số lượng cần nhập
+M14	Cảnh báo tồn kho	Cảnh báo nguy cơ hết hàng, tồn kho dư thừa
+M15	Báo cáo thống kê	Báo cáo doanh thu, sản lượng bán, nhập – xuất – tồn
+
+Actor 2: Nhân viên
+S01	Đăng nhập	Đăng nhập hệ thống
+S02	Xem dashboard	Xem tình hình kho được phân công
+S03	Tra cứu sản phẩm	Tìm kiếm và xem thông tin sản phẩm
+S04	Tiếp nhận hàng	Lập phiếu nhập hàng
+S05	Xuất hàng	Lập phiếu xuất hàng
+S06	Cập nhật tồn kho	Ghi nhận số lượng hàng hóa
+S07	Kiểm kê hàng hóa	Ghi nhận số lượng tồn thực tế
+S08	Theo dõi giao dịch	Xem lịch sử nhập, xuất hàng
+S09	Nhận cảnh báo	Nhận thông báo hàng sắp hết hoặc tồn kho dư thừa
+S10	Xem đề xuất nhập hàng	Xem số lượng hàng cần bổ sung theo đề xuất của hệ thống
