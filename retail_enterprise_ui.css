@@ -1,0 +1,104 @@
+/* Retail AI Inventory — visual layer only.
+   Apply after existing CSS. Native widgets remain interactive and accessible.
+   Tested for CSS syntax, not against the local Streamlit application. */
+:root {
+  --ri-navy: #0f172a;
+  --ri-blue: #2563eb;
+  --ri-bg: #f5f7fb;
+  --ri-card: #fff;
+  --ri-text: #0f172a;
+  --ri-muted: #64748b;
+  --ri-border: #e2e8f0;
+  --ri-teal: #0d9488;
+}
+.stApp { background: var(--ri-bg); }
+.stApp, .stApp button, .stApp input, .stApp select, .stApp textarea {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+[data-testid="stHeader"] { background: var(--ri-bg); }
+[data-testid="stMainBlockContainer"] {
+  padding-top: 2.6rem; padding-bottom: 2rem;
+  padding-left: clamp(1rem, 2.7vw, 2.8rem);
+  padding-right: clamp(1rem, 2.7vw, 2.8rem);
+  max-width: 1680px;
+}
+[data-testid="stMainBlockContainer"] h1 {
+  font-size: clamp(1.6rem, 2.15vw, 2.05rem);
+  letter-spacing: -0.035em; line-height: 1.18; font-weight: 740;
+}
+[data-testid="stMainBlockContainer"] h2 { font-size: 1.28rem; letter-spacing: -.02em; }
+[data-testid="stMainBlockContainer"] h3 { font-size: 1.05rem; letter-spacing: -.015em; }
+[data-testid="stMainBlockContainer"] [data-testid="stCaptionContainer"] p {
+  color: var(--ri-muted); font-size: .85rem; line-height: 1.5;
+}
+[data-testid="stSidebar"] { background: var(--ri-navy); border-right: 1px solid #1e293b; }
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] { padding-top: 1.5rem; }
+/* Style navigation only, not every radio group in the application. */
+[data-testid="stSidebar"] .st-key-navigation [role="radiogroup"] { gap: .25rem; }
+[data-testid="stSidebar"] .st-key-navigation label {
+  box-sizing: border-box; width: 100%; min-height: 42px;
+  padding: .6rem .75rem; border: 1px solid transparent; border-radius: 9px;
+  margin: 0; transition: background-color .12s ease;
+}
+[data-testid="stSidebar"] .st-key-navigation label:hover { background: #1e293b; }
+[data-testid="stSidebar"] .st-key-navigation label:has(input:checked),
+[data-testid="stSidebar"] .st-key-navigation label:has([aria-checked="true"]) {
+  background: var(--ri-blue); border-color: #3b82f6;
+}
+[data-testid="stSidebar"] .st-key-navigation label:has(input:checked) p,
+[data-testid="stSidebar"] .st-key-navigation label:has([aria-checked="true"]) p { color: #fff; font-weight: 600; }
+[data-testid="stSidebar"] .st-key-navigation label:focus-within { outline: 2px solid #93c5fd; outline-offset: 2px; }
+[data-testid="stSidebar"] .st-key-navigation label p { font-size: .87rem; line-height: 1.35; }
+[data-testid="stSidebar"] .stButton button { border-radius: 8px; min-height: 42px; }
+/* Real Streamlit panels and metrics. */
+[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stMainBlockContainer"] [data-testid="stForm"] {
+  background: var(--ri-card); border-color: var(--ri-border); border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(15,23,42,.035);
+}
+[data-testid="stMainBlockContainer"] [data-testid="stMetric"] {
+  background: var(--ri-card); border-radius: 12px; border: 1px solid var(--ri-border);
+  padding: 1rem 1.1rem; min-height: 104px;
+  box-shadow: 0 2px 6px rgba(15,23,42,.035);
+}
+[data-testid="stMetricLabel"] p { color: #475569; font-size: .82rem; font-weight: 500; }
+[data-testid="stMetricValue"] { font-size: clamp(1.25rem, 2.1vw, 1.95rem); font-weight: 700; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+[data-testid="stMainBlockContainer"] [data-testid="stDataFrame"] {
+  border: 1px solid var(--ri-border); border-radius: 10px; background: var(--ri-card);
+}
+[data-testid="stMainBlockContainer"] [data-testid="stPlotlyChart"] {
+  background: var(--ri-card); border-radius: 12px;
+}
+[data-testid="stMainBlockContainer"] [data-testid="stTabs"] [role="tablist"] {
+  gap: .75rem; border-bottom: 1px solid var(--ri-border);
+}
+[data-testid="stMainBlockContainer"] [data-testid="stTabs"] [role="tab"] {
+  min-height: 44px; padding: .55rem .7rem; font-weight: 550;
+}
+[data-testid="stMainBlockContainer"] [data-testid="stTabs"] [role="tab"][aria-selected="true"] { color: var(--ri-blue); }
+[data-testid="stMainBlockContainer"] [data-baseweb="input"],
+[data-testid="stMainBlockContainer"] [data-baseweb="select"] > div {
+  background: var(--ri-card); border-color: #cbd5e1; border-radius: 8px;
+}
+[data-testid="stMainBlockContainer"] [data-testid="stWidgetLabel"] p {
+  font-size: .84rem; font-weight: 550; color: #334155;
+}
+[data-testid="stMainBlockContainer"] .stButton button,
+[data-testid="stMainBlockContainer"] .stDownloadButton button,
+[data-testid="stMainBlockContainer"] [data-testid="stFormSubmitButton"] button {
+  min-height: 40px; border-radius: 8px; font-weight: 600;
+}
+[data-testid="stMainBlockContainer"] [data-testid="stExpander"] {
+  background: var(--ri-card); border-radius: 10px;
+}
+/* Optional static HTML classes for page headers and secondary information. */
+.ri-eyebrow { color: #64748b; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.ri-page-description { color: #64748b; font-size: .88rem; margin: .25rem 0 .8rem; }
+.ri-context { border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; padding: .65rem .9rem; color: #475569; font-size: .83rem; }
+@media (max-width: 800px) {
+  [data-testid="stMainBlockContainer"] { padding-top: 2.5rem; padding-left: 1rem; padding-right: 1rem; }
+  [data-testid="stMetricValue"] { font-size: 1.4rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="stSidebar"] .st-key-navigation label { transition: none; }
+}

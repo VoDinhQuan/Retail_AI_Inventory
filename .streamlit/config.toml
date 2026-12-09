@@ -1,12 +1,12 @@
 [theme]
 base = "light"
 primaryColor = "#2563EB"
-backgroundColor = "#F1F5F9"
+backgroundColor = "#F5F7FB"
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#0F172A"
 borderColor = "#E2E8F0"
 font = "Segoe UI"
-baseRadius = "10px"
+baseRadius = "12px"
 buttonRadius = "8px"
 baseFontSize = 15
 headingFontSizes = ["30px", "24px", "19px", "16px", "15px", "14px"]

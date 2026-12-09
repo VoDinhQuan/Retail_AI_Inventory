@@ -73,7 +73,11 @@ def select(page, label, value):
 
 
 def ready(page, title):
-    page.get_by_role("heading", name=title, exact=True).wait_for(timeout=30000)
+    page.get_by_role(
+        "heading",
+        name=("Sản phẩm & tồn kho" if title == "Sản phẩm và tồn kho" else title),
+        exact=True,
+    ).wait_for(timeout=30000)
     page.locator('[data-testid="stStatusWidget"]').wait_for(
         state="hidden", timeout=90000
     )

@@ -14,6 +14,7 @@ st.set_page_config(
     page_title="Retail AI Inventory | Phân tích bán lẻ",
     page_icon=":material/inventory_2:",
     layout="wide",
+    initial_sidebar_state=256,
 )
 apply_theme()
 if not db_path().is_file():
@@ -65,12 +66,6 @@ with closing(connect(db_path())) as con:
     manager = role == "manager"
     with st.sidebar:
         brand()
-        st.badge(
-            "Quản lý" if manager else "Nhân viên",
-            icon=":material/person:",
-            color="blue",
-        )
-        st.caption(user)
         stores = [
             r[0] for r in con.execute("SELECT store_id FROM stores ORDER BY store_id")
         ]
@@ -101,6 +96,12 @@ with closing(connect(db_path())) as con:
     allowed = list(pages)
     with st.sidebar:
         selected = st.radio("Chức năng", allowed, key="navigation")
+        st.badge(
+            "Quản lý" if manager else "Nhân viên",
+            icon=":material/person:",
+            color="blue",
+        )
+        st.caption(user)
         st.caption("Dữ liệu đến 24/04/2026 • Kho demo riêng")
         if st.button(
             "Đăng xuất", icon=":material/logout:", key="logout", width="stretch"

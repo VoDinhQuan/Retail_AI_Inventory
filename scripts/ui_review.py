@@ -17,13 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--stage", choices=["before", "after"], required=True)
 args = parser.parse_args()
-run = ROOT / "test-artifacts/enterprise_ui" / f"{args.stage}_{time.time_ns()}"
+run = ROOT / "test-artifacts/premium_ui" / f"{args.stage}_{time.time_ns()}"
 run.mkdir(parents=True, exist_ok=False)
 app_root = ROOT
 if args.stage == "before":
     archive = run / "baseline.zip"
     subprocess.run(
-        ["git", "archive", "--format=zip", f"--output={archive}", "e182125"],
+        ["git", "archive", "--format=zip", f"--output={archive}", "0caf76e"],
         cwd=ROOT,
         check=True,
     )
@@ -58,19 +58,23 @@ server = subprocess.Popen(
 
 
 def ready(page, title):
-    page.get_by_role("heading", name=title, exact=True).wait_for(timeout=30000)
-    markers = {
-        "Tổng quan": "Đơn vị tiền tệ nguồn chưa xác định. Tồn 0 chỉ tính cặp đã ghi nhận; cặp chưa có tồn vẫn là chưa biết.",
-        "Sản phẩm và tồn kho": "Lịch sử bán, snapshot và tình trạng chậm bán",
-        "Nhập – xuất – kiểm kê": "Lọc trạng thái phiếu",
-        "Dự báo AI/ML": "Bias = trung bình (dự báo − thực tế), dương là dự báo cao. Moving Average vẫn được chọn bằng WAPE Validation; không giả định ML luôn tốt hơn.",
-        "Cảnh báo và đề xuất nhập hàng": "Lượng đề xuất bằng 0 khi chưa chạm ROP hoặc SKU ngừng kinh doanh; ô trống nghĩa là chưa đủ dữ liệu. Khoảng bù mục tiêu chưa phải đơn đặt hàng. Mọi số ngày đều tính từ mốc lịch sử, không phải hôm nay.",
-        "Thực nghiệm tồn kho": "Chi phí không bao gồm mua hàng hay định giá hàng đang đặt cuối kỳ. Tồn bình quân là trung bình tồn cuối tuần trên các SKU; chỉ có ý nghĩa dưới giả định mô phỏng.",
-    }
-    if title in markers:
-        page.get_by_text(markers[title], exact=True).wait_for(timeout=30000)
-    if title == "Báo cáo thống kê":
-        page.get_by_test_id("stDownloadButton").nth(2).wait_for()
+    page.get_by_role(
+        "heading",
+        name=(
+            "Sản phẩm & tồn kho"
+            if title == "Sản phẩm và tồn kho" and args.stage == "after"
+            else title
+        ),
+        exact=True,
+    ).wait_for(timeout=30000)
+    if title.startswith("Tổng quan"):
+        page.locator(".js-plotly-plot .main-svg").first.wait_for()
+    if title == "Sản phẩm và tồn kho":
+        page.get_by_role("textbox", name="Tìm mã hoặc tên sản phẩm").wait_for()
+        page.get_by_text(
+            "Lịch sử bán, snapshot và tình trạng chậm bán", exact=True
+        ).wait_for(state="attached")
+        page.get_by_test_id("stDataFrame").first.wait_for()
     if title == "Quản trị":
         page.get_by_role("button", name="Lưu sản phẩm", exact=True).wait_for()
     page.get_by_test_id("stStatusWidget").wait_for(state="hidden", timeout=30000)
@@ -133,7 +137,7 @@ try:
                 page.get_by_role("textbox", name="Tên đăng nhập", exact=True).fill(user)
                 page.get_by_role("textbox", name="Mật khẩu", exact=True).fill(password)
                 page.get_by_role("button", name="Đăng nhập", exact=True).click()
-                ready(page, "Tổng quan")
+                ready(page, "Tổng quan" if user == "manager" else "Tổng quan cửa hàng")
                 sidebar = page.get_by_test_id("stSidebar")
                 if args.stage == "after":
                     assert (
@@ -145,7 +149,7 @@ try:
                     .locator("label")
                     .all_text_contents()[1:]
                 )
-                assert len(labels) == (8 if user == "manager" else 5)
+                assert len(labels) == (5 if user == "manager" else 4)
                 for number, title in enumerate(labels, 1):
                     sidebar.get_by_test_id("stRadio").get_by_text(
                         title, exact=True
@@ -179,7 +183,7 @@ try:
     assert not errors, errors
     result = dict(
         stage=args.stage,
-        reference="e182125" if args.stage == "before" else "working UI",
+        reference="0caf76e" if args.stage == "before" else "working UI",
         screenshots=str(run.relative_to(ROOT)),
         viewports=[[1920, 1080], [1440, 900], [1366, 768]],
         checks=records,

@@ -4,11 +4,10 @@ import streamlit as st
 from src.operations import create, approve, reject, stock_report
 from src.ui_common import show, chart, download, action, RES
 from src.reporting import inventory_view, business_totals, alert_view
-from src.ui_design import section
+from src.ui_design import section, metric_row
 
 
 def overview(ctx):
-    from src.ui_design import metric_row
 
     with st.spinner("Đang tải chỉ số trong phạm vi đã chọn…"):
         total = business_totals(ctx.con, ctx.user, ctx.store)
@@ -48,9 +47,9 @@ def overview_charts(ctx):
         ctx.args,
     )
     categories = ctx.history(
-        "SELECT p.category,SUM(s.gross_sales) units FROM sales s JOIN historical.products p USING(product_id)"
+        "SELECT p.category,SUM(s.revenue) revenue FROM sales s JOIN historical.products p USING(product_id)"
         + (" WHERE s.store_id=?" if ctx.store else "")
-        + " GROUP BY p.category ORDER BY units DESC LIMIT 10",
+        + " GROUP BY p.category ORDER BY revenue DESC LIMIT 10",
         ctx.args,
     )
     line, bar = st.columns([1.1, 1], gap="medium")
@@ -72,11 +71,11 @@ def overview_charts(ctx):
 
         figure = px.bar(
             categories,
-            x="units",
+            x="revenue",
             y="category",
             orientation="h",
-            labels={"category": "", "units": "Lượng bán ra (sản phẩm)"},
-            title="Danh mục bán chạy",
+            labels={"category": "", "revenue": "Doanh thu ròng"},
+            title="Danh mục theo doanh thu",
         )
         figure.update_yaxes(
             tickvals=categories.category,
@@ -86,15 +85,32 @@ def overview_charts(ctx):
             ],
             automargin=True,
         )
-        chart(figure, "Lượng bán theo danh mục trong phạm vi đã chọn", height=360)
+        chart(figure, "Doanh thu theo danh mục trong phạm vi đã chọn", height=360)
 
 
 def products(ctx):
     listing, analysis = st.tabs(["Danh sách sản phẩm", "Phân tích tồn kho"])
     with listing:
+        display = inventory_view(ctx.con, ctx.user, ctx.store)
+        pairs = display[display.store_id.notna()]
+        metric_row(
+            [
+                ("SKU trong phạm vi", f"{display.product_id.nunique():,}"),
+                (
+                    "Tồn đã biết (đơn vị)",
+                    f"{pairs.qty.sum():,.0f}" if pairs.qty.notna().any() else "—",
+                ),
+                ("Cặp SKU–kho hết hàng", f"{pairs.qty.eq(0).sum():,}"),
+                ("Cặp SKU–kho chưa biết tồn", f"{pairs.qty.isna().sum():,}"),
+            ],
+            "products",
+        )
         with st.container(border=True, key="ui_card_product_filters"):
-            term = st.text_input("Tìm mã hoặc tên sản phẩm", key="products_search")
-            display = inventory_view(ctx.con, ctx.user, ctx.store)
+            term = st.text_input(
+                "Tìm mã hoặc tên sản phẩm",
+                key="products_search",
+                placeholder="Nhập mã SKU hoặc mô tả sản phẩm…",
+            )
             display = display[
                 display.product_id.str.contains(term, case=False, regex=False)
                 | display.description.fillna("").str.contains(
@@ -130,9 +146,12 @@ def products(ctx):
                 display = display[display.stock_state.eq(stock_state)]
             if active != "Tất cả":
                 display = display[display.active.eq(int(active == "Đang kinh doanh"))]
-        st.caption(
-            f"{display.product_id.nunique():,} SKU phù hợp. Cửa hàng chỉ liệt kê cặp từng ghi nhận hoặc đã xác lập tồn demo; không đưa SKU chưa từng có tại kho thành tồn chưa biết."
-        )
+            counts, export = st.columns([4, 1], vertical_alignment="center")
+            counts.caption(
+                f"{display.product_id.nunique():,} SKU phù hợp · {len(display):,} dòng tồn kho"
+            )
+            with export:
+                download(display, "san_pham_ton_kho")
         show(
             display[
                 [
@@ -147,7 +166,6 @@ def products(ctx):
             ],
             "Sản phẩm và tồn kho demo; ô trống là chưa biết",
         )
-        download(display, "san_pham_ton_kho")
         if display.empty:
             st.info("Không có sản phẩm phù hợp bộ lọc.")
             return
@@ -288,6 +306,11 @@ def movement_history(ctx):
         "Lọc trạng thái phiếu",
         ["Tất cả", "pending", "approved", "rejected"],
         key="move_status_filter",
+        format_func=lambda value: {
+            "pending": "Chờ duyệt",
+            "approved": "Đã duyệt",
+            "rejected": "Từ chối",
+        }.get(value, value),
     )
     filter_kind = c2.selectbox(
         "Lọc loại phiếu",

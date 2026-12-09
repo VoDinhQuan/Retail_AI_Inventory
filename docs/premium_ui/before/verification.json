@@ -1,0 +1,267 @@
+{
+  "stage": "before",
+  "reference": "0caf76e",
+  "screenshots": "test-artifacts\\premium_ui\\before_1796778945800060700",
+  "viewports": [
+    [
+      1920,
+      1080
+    ],
+    [
+      1440,
+      900
+    ],
+    [
+      1366,
+      768
+    ]
+  ],
+  "checks": [
+    {
+      "actor": "manager",
+      "page": "Tổng quan",
+      "width": 1920,
+      "height": 1080,
+      "screenshot": "manager_1_1920.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Sản phẩm và tồn kho",
+      "width": 1920,
+      "height": 1080,
+      "screenshot": "manager_2_1920.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Giao dịch kho",
+      "width": 1920,
+      "height": 1080,
+      "screenshot": "manager_3_1920.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Dự báo và tối ưu tồn kho",
+      "width": 1920,
+      "height": 1080,
+      "screenshot": "manager_4_1920.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Quản trị",
+      "width": 1920,
+      "height": 1080,
+      "screenshot": "manager_5_1920.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Tổng quan cửa hàng",
+      "width": 1920,
+      "height": 1080,
+      "screenshot": "staff_1_1920.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Sản phẩm và tồn kho",
+      "width": 1920,
+      "height": 1080,
+      "screenshot": "staff_2_1920.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Giao dịch kho",
+      "width": 1920,
+      "height": 1080,
+      "screenshot": "staff_3_1920.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Cảnh báo và đề xuất nhập hàng",
+      "width": 1920,
+      "height": 1080,
+      "screenshot": "staff_4_1920.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Tổng quan",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "manager_1_1440.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Sản phẩm và tồn kho",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "manager_2_1440.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Giao dịch kho",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "manager_3_1440.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Dự báo và tối ưu tồn kho",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "manager_4_1440.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Quản trị",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "manager_5_1440.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Tổng quan cửa hàng",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "staff_1_1440.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Sản phẩm và tồn kho",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "staff_2_1440.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Giao dịch kho",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "staff_3_1440.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Cảnh báo và đề xuất nhập hàng",
+      "width": 1440,
+      "height": 900,
+      "screenshot": "staff_4_1440.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Tổng quan",
+      "width": 1366,
+      "height": 768,
+      "screenshot": "manager_1_1366.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Sản phẩm và tồn kho",
+      "width": 1366,
+      "height": 768,
+      "screenshot": "manager_2_1366.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Giao dịch kho",
+      "width": 1366,
+      "height": 768,
+      "screenshot": "manager_3_1366.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Dự báo và tối ưu tồn kho",
+      "width": 1366,
+      "height": 768,
+      "screenshot": "manager_4_1366.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "manager",
+      "page": "Quản trị",
+      "width": 1366,
+      "height": 768,
+      "screenshot": "manager_5_1366.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Tổng quan cửa hàng",
+      "width": 1366,
+      "height": 768,
+      "screenshot": "staff_1_1366.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Sản phẩm và tồn kho",
+      "width": 1366,
+      "height": 768,
+      "screenshot": "staff_2_1366.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Giao dịch kho",
+      "width": 1366,
+      "height": 768,
+      "screenshot": "staff_3_1366.png",
+      "document_overflow": false,
+      "status": "passed"
+    },
+    {
+      "actor": "staff",
+      "page": "Cảnh báo và đề xuất nhập hàng",
+      "width": 1366,
+      "height": 768,
+      "screenshot": "staff_4_1366.png",
+      "document_overflow": false,
+      "status": "passed"
+    }
+  ],
+  "page_errors": [],
+  "console_errors": [],
+  "streamlit": "1.68.0"
+}

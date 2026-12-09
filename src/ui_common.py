@@ -170,17 +170,34 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
             "COUNT": "Kiểm kê",
             "TRANSFER": "Điều chuyển",
         },
+        "active": (
+            {1: "Đang kinh doanh", 0: "Ngừng kinh doanh"}
+            if "product_id" in frame
+            else {1: "Đang hoạt động", 0: "Ngừng hoạt động"}
+        ),
         "role": {"manager": "Quản lý", "staff": "Nhân viên"},
     }.items():
         if column in display:
             display[column] = display[column].replace(mapping)
     from src.ui_design import status_style
 
+    tag_columns = {}
+    if "stock_state" in display:
+        colors = {
+            "Còn hàng": "#059669",
+            "Hết hàng": "#DC2626",
+            "Chưa biết tồn": "#64748B",
+            "Chưa gắn kho": "#64748B",
+        }
+        tag_columns[labels["stock_state"]] = st.column_config.MultiselectColumn(
+            options=list(colors), color=list(colors.values())
+        )
+        display["stock_state"] = display["stock_state"].map(
+            lambda value: [value] if pd.notna(value) else []
+        )
     display = display.rename(columns=labels)
     status_columns = [
-        labels[column]
-        for column in ["status", "risk", "stock_state"]
-        if column in frame
+        labels[column] for column in ["status", "risk"] if column in frame
     ]
     # Keep the complete global table. Large tables use native rendering instead
     # of Pandas Styler, whose cell limit would otherwise hide valid records.
@@ -195,8 +212,10 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
         hide_index=True,
         width="stretch",
         alt=caption,
-        row_height=34,
+        row_height=36,
+        placeholder="—",
         column_config={
+            **tag_columns,
             labels.get("description", "description"): st.column_config.TextColumn(
                 width="medium"
             ),
@@ -215,7 +234,6 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
                     "review_days",
                     "stockout_day",
                     "order_in_days",
-                    "active",
                 ]
                 if name in frame
             },
@@ -256,6 +274,13 @@ def chart(fig, caption, height=390):
     if not fig.layout.title.text:
         fig.update_layout(title=caption)
     for trace in fig.data:
+        if trace.name in ("actual", "forecast") and trace.type == "scatter":
+            trace.update(
+                line=dict(
+                    color="#0D9488" if trace.name == "forecast" else "#1D4ED8",
+                    dash="dash" if trace.name == "forecast" else "solid",
+                )
+            )
         trace.name = {"actual": "Lượng bán quan sát", "forecast": "Dự báo"}.get(
             trace.name, trace.name
         )
@@ -280,9 +305,10 @@ def chart(fig, caption, height=390):
 def download(frame, name):
     st.download_button(
         "Tải CSV",
-        frame.to_csv(index=False).encode("utf-8-sig"),
+        lambda: frame.to_csv(index=False).encode("utf-8-sig"),
         name + ".csv",
         "text/csv",
+        on_click="ignore",
         key="download_" + name,
         icon=":material/download:",
     )
