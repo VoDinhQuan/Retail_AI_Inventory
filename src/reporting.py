@@ -21,21 +21,22 @@ def inventory_view(con, user, store=None):
     establishes demo pairs after a count, without inventing zero stock elsewhere.
     """
     store = authorized_store(con, user, store)
+    latest = con.execute("SELECT date(max(date)) FROM historical.sales").fetchone()[0]
     sql = """WITH pairs AS (
       SELECT product_id,store_id FROM main.store_products WHERE (:store IS NULL OR store_id=:store)
       UNION SELECT product_id,store_id FROM main.operational_stock WHERE (:store IS NULL OR store_id=:store)
     ), sold AS (
       SELECT product_id,store_id,COUNT(*) sales_rows,
-      SUM(CASE WHEN date>='2026-03-28' AND date<'2026-04-25' THEN gross_sales ELSE 0 END) recent_units,
+      SUM(CASE WHEN date>=date(:last,'-27 days') AND date<date(:last,'+1 day') THEN gross_sales ELSE 0 END) recent_units,
       MAX(CASE WHEN gross_sales>0 THEN substr(date,1,10) END) last_sale
       FROM historical.sales WHERE (:store IS NULL OR store_id=:store) GROUP BY product_id,store_id
     ), recorded AS (
       SELECT product_id,store_id,COUNT(*) inventory_rows,
-      MAX(CASE WHEN start<='2026-04-24 23:59:59' AND end>='2026-04-24' THEN 1 ELSE 0 END) has_snapshot
+      MAX(CASE WHEN start<=datetime(:last,'+1 day','-1 second') AND end>=:last THEN 1 ELSE 0 END) has_snapshot
       FROM historical.inventory WHERE (:store IS NULL OR store_id=:store) GROUP BY product_id,store_id
     ), costs AS (
       SELECT product_id,store_id,cost_clean FROM historical.inventory
-      WHERE start<='2026-04-24 23:59:59' AND end>='2026-04-24' AND (:store IS NULL OR store_id=:store)
+      WHERE start<=datetime(:last,'+1 day','-1 second') AND end>=:last AND (:store IS NULL OR store_id=:store)
     ) SELECT p.*,k.store_id,s.qty,c.cost_clean unit_cost,
       COALESCE(v.sales_rows,0)>0 has_sales,COALESCE(i.inventory_rows,0)>0 has_inventory,
       COALESCE(i.has_snapshot,0) has_snapshot,COALESCE(v.recent_units,0) recent_units,v.last_sale,
@@ -46,9 +47,9 @@ def inventory_view(con, user, store=None):
       LEFT JOIN recorded i ON i.product_id=p.product_id AND i.store_id=k.store_id
       LEFT JOIN costs c ON c.product_id=p.product_id AND c.store_id=k.store_id
       WHERE (:store IS NULL OR k.store_id=:store) ORDER BY p.product_id,k.store_id"""
-    frame = pd.read_sql_query(sql, con, params={"store": store})
+    frame = pd.read_sql_query(sql, con, params={"store": store, "last": latest})
     frame["days_since_sale"] = (
-        pd.Timestamp("2026-04-24") - pd.to_datetime(frame.last_sale)
+        pd.Timestamp(latest) - pd.to_datetime(frame.last_sale)
     ).dt.days
     frame["stock_state"] = np.select(
         [frame.store_id.isna(), frame.qty.isna(), frame.qty.eq(0)],
@@ -161,7 +162,7 @@ def alert_view(
             reason = "Lead Time + chu kỳ kiểm tra vượt dự báo 30 ngày"
         elif daily is None:
             reason = (
-                "Không thuộc 100 SKU ML gộp"
+                "Không thuộc nhóm SKU ML gộp"
                 if store is None
                 else "Chưa có lịch sử bán tại cửa hàng"
             )
@@ -174,7 +175,9 @@ def alert_view(
             record.update(
                 safety=safety,
                 forecast=float(daily[: row_lead + review].sum()),
-                **recommendation(stock, daily, row_lead, int(review), safety)
+                **recommendation(
+                    stock, daily, row_lead, int(review), safety, periodic=True
+                )
             )
             record["reason"] = (
                 "Thiếu trong Lead Time"

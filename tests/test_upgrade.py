@@ -264,3 +264,57 @@ def test_frozen_skus_selected_only_from_train():
         .product_id.tolist()
     )
     assert expected == pd.read_csv(ROOT / "results/selected.csv").product_id.tolist()
+
+
+def test_group_rollback(upgraded):
+    c = upgraded
+    c.execute("INSERT INTO products(product_id,description,active) VALUES('Q','Q',1)")
+    c.execute("INSERT INTO operational_stock VALUES('Q','S2',1)")
+    c.commit()
+    mid = create(c, "manager", "OUT", "P", "S2", 1, extra=[("Q", 2)])
+    with pytest.raises(ValueError):
+        approve(c, "manager", mid)
+    assert c.execute("SELECT COUNT(*) FROM stock_ledger").fetchone()[0] == 0
+    reject(c, "manager", mid, "Thiếu")
+    assert (
+        c.execute(
+            "SELECT COUNT(*) FROM movement_groups WHERE reason='Thiếu'"
+        ).fetchone()[0]
+        == 2
+    )
+    mid = create(c, "manager", "IN", "P", "S2", 1, extra=[("Q", 2)])
+    approve(c, "manager", mid)
+    assert stock_report(c, "manager", "S2").received.sum() == 3
+
+
+def test_stale_and_dates(upgraded):
+    c = upgraded
+    count = create(c, "manager", "COUNT", "P", "S2", 4)
+    approve(c, "manager", create(c, "manager", "IN", "P", "S2", 3))
+    with pytest.raises(ValueError, match="đếm lại"):
+        approve(c, "manager", count)
+    assert stock_report(c, "manager", "S2", end="2000-01-01").closing_stock.item() == 2
+    assert (
+        stock_report(c, "manager", "S2", start="2099-01-01").opening_stock.item() == 5
+    )
+
+
+def test_periodic():
+    r = recommendation(8, [1] * 14, periodic=True)
+    assert (r["order"], r["order_in_days"], r["empty_day"], r["stockout_day"]) == (
+        6,
+        0,
+        8,
+        9,
+    )
+    assert simulate([2], [5], 4, 1, 0, protection=[7])[0]["order"] == 3
+
+
+def test_change_password(upgraded):
+    from src.operations import change_password, auth
+
+    with pytest.raises(ValueError):
+        change_password(upgraded, "staff", "wrong", "new-password")
+    change_password(upgraded, "staff", "Staff123!", "new-password")
+    assert auth(upgraded, "staff", "new-password")
+    assert not auth(upgraded, "staff", "Staff123!")

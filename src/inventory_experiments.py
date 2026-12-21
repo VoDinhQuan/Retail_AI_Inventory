@@ -74,7 +74,14 @@ def main(output, predictions):
     pred = pd.read_csv(predictions)
     if "strategy" not in pred:
         pred["strategy"] = "legacy_recursive"
-    pred = pred[pred.split.eq("test") & pred.horizon.eq(7)]
+    pred = pred[pred.split.eq("test")]
+    keys = ["origin", "model", "strategy", "product_id"]
+    totals = pred.loc[pred.horizon.eq(14), keys + ["forecast"]]
+    pred = pred[pred.horizon.eq(7)].merge(
+        totals.rename(columns={"forecast": "protection"}), on=keys, validate="1:1"
+    )
+    if pred.empty:
+        raise ValueError("Missing matched 7 and 14 day forecasts")
     rows = []
     for pid, init in eligibility[eligibility.eligible].iterrows():
         weeks = hist.loc[pid].to_numpy().reshape(4, 7).sum(1)
@@ -93,6 +100,7 @@ def main(output, predictions):
                         math.floor(init.stock * fraction),
                         init.cost,
                         ss,
+                        protection=g.protection.to_numpy(),
                         policy=policy,
                         minimum=minimum,
                         maximum=maximum,
@@ -117,6 +125,8 @@ def main(output, predictions):
     summary = (
         frame.groupby(["initial_fraction", "policy", "model", "strategy"])
         .agg(
+            orders=("order", lambda q: q.gt(0).sum()),
+            shortage_units=("shortage_units", "sum"),
             total_cost=("cost", "sum"),
             holding_cost=("holding", "sum"),
             shortage_cost=("shortage", "sum"),
@@ -162,6 +172,7 @@ def main(output, predictions):
         post_test_exploratory=True,
         initial_fractions=[0.5, 0.75, 1.0],
         assumed=True,
+        protection_days=14,
         lead_weeks=1,
         review_weeks=1,
         holding_rate=0.2,

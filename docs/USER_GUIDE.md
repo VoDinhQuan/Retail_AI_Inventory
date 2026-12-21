@@ -41,6 +41,12 @@ Giới hạn hiện tại: phiếu đơn SKU, báo cáo demo toàn kỳ từ mig
 - Trang sản phẩm có bộ lọc ngành hàng/danh mục/tồn/active. Cửa hàng chỉ liệt kê các cặp từng ghi nhận; không tìm thấy SKU chưa từng có không có nghĩa tồn 0. Xem phần mở rộng để phân biệt lịch sử bán/tồn/snapshot.
 - Cảnh báo không bỏ hàng chậm bán hoặc thiếu lịch sử. Lọc rủi ro Cao/Trung bình để xử lý trước; lọc Chưa đánh giá để kiểm kê/kiểm tra dữ liệu. Đổi nhà cung cấp hoặc Lead cấu hình sẽ nạp đúng slider. Không nhập thêm SKU ngừng kinh doanh.
 - Dự báo nâng cấp chọn strategy và split, xem backtest từng SKU: trục y là tổng horizon, trục x là origin. Không xem đường này như lượng bán theo từng ngày. Tổng ở đầu phần nâng cấp lấy đúng backtest đang lọc.
-- Khi chưa chạm ROP, lượng đề xuất là 0; khoảng bù mục tiêu chỉ để tham khảo. Stockout day và order_in_days đều tính từ origin lịch sử, không phải lịch hiện tại.
+- Tại kỳ kiểm tra, đặt phần còn thiếu đến mục tiêu. ROP để tham khảo. Stockout day và order_in_days đều tính từ origin lịch sử, không phải lịch hiện tại.
 - Phiếu tạo trước khi SKU ngừng kinh doanh sẽ không được duyệt; Quản lý có thể từ chối. Kiểm kê một SKU inactive cần kiểm tra và kích hoạt lại theo quyết định nghiệp vụ.
 - Báo cáo có riêng nhập/xuất ngoài và điều chuyển vào/ra. Không trình bày tổng điều chuyển nội bộ như hàng mua mới.
+
+## Thao tác bổ sung 21/12
+
+Trong sidebar mở Đổi mật khẩu, nhập mật khẩu cũ và mật khẩu mới từ 8 ký tự. Trong Giao dịch kho chọn SKU đầu, thêm từng dòng theo mẫu MÃ_SKU,3. Không lặp SKU. Quản lý tra toàn bộ dòng cùng mã phiếu trước khi duyệt hoặc nhập lý do từ chối. Nếu kiểm kê báo thay đổi tồn, từ chối rồi kiểm đếm lại. Báo cáo lọc hai đầu ngày UTC, có thể bỏ trống.
+
+Trong Dự báo chọn mã hoặc tìm theo tên. Biểu đồ ngày giữ dự báo gốc. Tại Đánh giá chọn bộ nâng cấp để xem review21 và mô phỏng inventory21. alternative21 nằm riêng trong CSV. Dashboard hiển thị Pareto trong phần sản phẩm bán chạy.

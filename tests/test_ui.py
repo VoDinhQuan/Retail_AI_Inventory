@@ -154,3 +154,39 @@ def test_role_change_and_disabled_account_during_session(app):
         con.execute("UPDATE users SET active=0 WHERE username='manager'")
     app.run()
     assert app.text_input(key="login_username") and not app.exception
+
+
+def test_batch_and_report(app):
+    import os
+    import sqlite3
+    from datetime import date
+
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
+        store = con.execute("""SELECT store_id FROM operational_stock
+            JOIN products USING(product_id) WHERE active=1 GROUP BY store_id
+            HAVING count(*)>=2 LIMIT 1""").fetchone()[0]
+        items = con.execute("""SELECT product_id,qty FROM operational_stock
+            JOIN products USING(product_id) WHERE active=1 AND store_id=? LIMIT 2""",
+            (store,)).fetchall()
+    app.session_state["user"] = "manager"
+    app.run()
+    app.radio(key="navigation").set_value("Giao dịch kho").run()
+    app.selectbox(key="move_source").set_value(store)
+    app.selectbox(key="move_product").set_value(items[0][0])
+    app.number_input(key="move_qty").set_value(2)
+    app.text_area(key="extra_lines").set_value(items[1][0]+",3")
+    app.button(key="move_submit").click().run()
+    assert not app.exception and not app.error
+    app.session_state["movement_tabs"] = "Lịch sử và duyệt phiếu"
+    app.run()
+    assert not app.exception
+    app.button(key="approve_submit").click().run()
+    assert not app.exception and not app.error
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
+        for (pid, before), qty in zip(items,[2,3]):
+            assert con.execute("SELECT qty FROM operational_stock WHERE store_id=? AND product_id=?",
+                               (store,pid)).fetchone()[0] == before+qty
+    app.session_state["movement_tabs"] = "Báo cáo nhập – xuất – tồn"
+    app.run()
+    app.date_input(key="ledger_start").set_value(date(2020,1,1)).run()
+    assert not app.error and not app.exception

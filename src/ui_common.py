@@ -127,6 +127,11 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
         "order": "Lượng đề xuất",
         "excess_units": "Lượng dư mục tiêu",
         "stockout_day": "Ngày dự kiến thiếu (từ mốc)",
+        "document_id": "Mã phiếu",
+        "expected": "Tồn khi lập",
+        "empty_day": "Ngày về 0 (từ mốc)",
+        "coverage_days": "Số ngày đủ trong kỳ",
+        "position": "Vị thế tồn",
         "order_in_days": "Đặt sau (ngày từ mốc)",
         "delta": "Biến động",
         "movement_id": "Mã phiếu",
@@ -317,7 +322,10 @@ def download(frame, name):
 def action(fn):
     try:
         fn()
-    except (ValueError, sqlite3.IntegrityError) as exc:
+    except sqlite3.Error:
+        st.error("Không thể lưu. Kiểm tra dữ liệu trùng, ràng buộc hoặc khóa ghi.")
+        return
+    except ValueError as exc:
         st.error(str(exc))
         return
     st.session_state["notice"] = "Đã lưu thay đổi."

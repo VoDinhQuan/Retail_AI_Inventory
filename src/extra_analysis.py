@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3, math
 import pandas as pd
 import argparse
+from src.pipeline import VAL_END
 from src.policy import simulate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +27,7 @@ def main(output):
             con,
             parse_dates=["date"],
         )
-    end = pd.Timestamp("2026-04-24")
+    end = sales.date.max()
     start = end - pd.Timedelta(days=27)
     clip = inv[inv.start.le(end) & inv.end.ge(start)].copy()
     clip["days"] = (clip.end.clip(upper=end) - clip.start.clip(lower=start)).dt.days + 1
@@ -47,11 +48,11 @@ def main(output):
     pred = pd.read_csv(RES / "backtest.csv")
     ids = sim.product_id.unique()
     initial = (
-        inv[inv.start.le("2026-03-01") & inv.end.ge("2026-03-01")]
+        inv[inv.start.le(VAL_END) & inv.end.ge(VAL_END)]
         .groupby("product_id")
         .agg(stock=("qty_clean", "sum"), cost=("cost_clean", "median"))
     )
-    d = pd.date_range("2026-02-02", "2026-03-01")
+    d = pd.date_range(end=VAL_END, periods=28)
     hist = (
         sales[sales.date.isin(d) & sales.product_id.isin(ids)]
         .groupby(["product_id", "date"])
@@ -61,6 +62,7 @@ def main(output):
     )
     rows = []
     for label, lead, holding, shortage in [
+        ("no_buffer", 1, 0.2, 0.5),
         ("base", 1, 0.2, 0.5),
         ("lead_2w", 2, 0.2, 0.5),
         ("holding_30pct", 1, 0.3, 0.5),
@@ -71,7 +73,11 @@ def main(output):
         ].groupby(["product_id", "model"]):
             g = g.sort_values("origin")
             std = float(hist.loc[pid].to_numpy().reshape(4, 7).sum(1).std(ddof=1))
-            ss = math.ceil(1.645 * std * math.sqrt(lead + 1))
+            ss = (
+                0
+                if label == "no_buffer"
+                else math.ceil(1.645 * std * math.sqrt(lead + 1))
+            )
             for r in simulate(
                 g.actual.to_numpy(),
                 g.forecast.to_numpy(),

@@ -25,6 +25,8 @@ def verify(password, encoded):
 
 
 def initialize(con, snap):
+    from src.demo_accounts import accounts
+
     con.executescript(
         """CREATE TABLE users(username TEXT PRIMARY KEY,password_hash TEXT NOT NULL,role TEXT CHECK(role IN ('manager','staff')),store_id TEXT,active INTEGER DEFAULT 1);
     CREATE TABLE operational_stock(product_id TEXT,store_id TEXT,qty INTEGER NOT NULL CHECK(qty>=0),PRIMARY KEY(product_id,store_id));
@@ -32,10 +34,7 @@ def initialize(con, snap):
     )
     con.executemany(
         "INSERT INTO users(username,password_hash,role,store_id) VALUES(?,?,?,?)",
-        [
-            ("manager", hash_password("Manager123!"), "manager", None),
-            ("staff", hash_password("Staff123!"), "staff", "STR-1006"),
-        ],
+        accounts(hash_password),
     )
     con.executemany(
         "INSERT INTO operational_stock VALUES(?,?,?)",
@@ -46,6 +45,8 @@ def initialize(con, snap):
             )
         ],
     )
+
+    con.commit()
 
 
 def auth(con, u, p):
@@ -69,7 +70,7 @@ def actor(con, u):
     return row
 
 
-def create(con, user, kind, p, s, qty, destination=None, note=""):
+def _line(con, user, kind, p, s, qty, destination=None, note=""):
     """Create one pending line; p is SKU and s is source store. Stock is unchanged."""
     role, assigned = actor(con, user)
     if role != "manager" and (s != assigned or kind == "TRANSFER"):
@@ -97,11 +98,51 @@ def create(con, user, kind, p, s, qty, destination=None, note=""):
         ).fetchone()
     ):
         raise ValueError("Kho nhận không hợp lệ")
+    return con.execute(
+        "INSERT INTO movements(kind,product_id,store_id,destination,qty,created_by,note) VALUES(?,?,?,?,?,?,?)",
+        (kind, p, s, destination, qty, user, note),
+    ).lastrowid
+
+
+def _metadata(con):
+    con.execute("""CREATE TABLE IF NOT EXISTS movement_groups(
+        line_id INTEGER PRIMARY KEY REFERENCES movements(id),
+        document_id INTEGER NOT NULL REFERENCES movements(id),
+        expected INTEGER, reason TEXT)""")
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS ix_document ON movement_groups(document_id)"
+    )
+
+
+def create(con, user, kind, p, s, qty, destination=None, note="", extra=()):
+    """Mã dòng đầu là mã phiếu chung. Ghi toàn bộ hoặc hủy."""
+    lines = [(p, qty), *extra]
+    if len({sku for sku, _ in lines}) != len(lines):
+        raise ValueError("SKU trùng trong phiếu")
     with con:
-        con.execute(
-            "INSERT INTO movements(kind,product_id,store_id,destination,qty,created_by,note) VALUES(?,?,?,?,?,?,?)",
-            (kind, p, s, destination, qty, user, note),
-        )
+        con.execute("BEGIN IMMEDIATE")
+        _metadata(con)
+        header = None
+        for sku, amount in lines:
+            mid = _line(con, user, kind, sku, s, amount, destination, note)
+            header = header or mid
+            con.execute(
+                """INSERT INTO movement_groups(line_id,document_id,expected)
+                VALUES(?,?,(SELECT qty FROM operational_stock
+                WHERE product_id=? AND store_id=?))""",
+                (mid, header, sku, s),
+            )
+        return header
+
+
+def _members(con, mid):
+    _metadata(con)
+    rows = con.execute(
+        """SELECT line_id FROM movement_groups WHERE document_id=(
+        SELECT document_id FROM movement_groups WHERE line_id=?)""",
+        (mid,),
+    ).fetchall()
+    return [row[0] for row in rows] or [mid]
 
 
 def approve(con, user, mid):
@@ -110,82 +151,101 @@ def approve(con, user, mid):
         con.execute("BEGIN IMMEDIATE")
         if actor(con, user)[0] != "manager":
             raise ValueError("Chỉ quản lý được duyệt")
-        row = con.execute(
-            "SELECT kind,product_id,store_id,destination,qty FROM movements WHERE id=? AND status='pending'",
-            (mid,),
-        ).fetchone()
-        if not row:
-            raise ValueError("Phiếu không còn chờ duyệt")
-        kind, p, s, d, q = row
-        if not con.execute(
-            "SELECT 1 FROM products WHERE product_id=? AND active=1", (p,)
-        ).fetchone():
-            raise ValueError(
-                "SKU đã ngừng kinh doanh; hãy từ chối phiếu hoặc kiểm tra lại trạng thái"
-            )
-        stock = con.execute(
-            "SELECT qty FROM operational_stock WHERE product_id=? AND store_id=?",
-            (p, s),
-        ).fetchone()
-        before = stock[0] if stock else None
-        if before is None and kind != "COUNT":
-            raise ValueError("Tồn chưa biết, cần kiểm kê trước")
-        after = q if kind == "COUNT" else before + q if kind == "IN" else before - q
-        if after < 0:
-            raise ValueError("Không đủ hàng")
-        if kind == "TRANSFER":
-            dest = con.execute(
-                "SELECT qty FROM operational_stock WHERE product_id=? AND store_id=?",
-                (p, d),
-            ).fetchone()
-            if dest is None:
-                raise ValueError("Kho nhận cần kiểm kê trước")
-            con.execute(
-                "UPDATE operational_stock SET qty=? WHERE product_id=? AND store_id=?",
-                (dest[0] + q, p, d),
-            )
-            if con.execute(
-                "SELECT 1 FROM sqlite_master WHERE name='stock_ledger'"
-            ).fetchone():
-                con.execute(
-                    "INSERT INTO stock_ledger(movement_id,product_id,store_id,before_qty,after_qty,delta) VALUES(?,?,?,?,?,?)",
-                    (mid, p, d, dest[0], dest[0] + q, q),
-                )
-        con.execute(
-            "INSERT INTO operational_stock VALUES(?,?,?) ON CONFLICT(product_id,store_id) DO UPDATE SET qty=excluded.qty",
-            (p, s, after),
+        for line in _members(con, mid):
+            _post(con, user, line)
+
+
+def _post(con, user, mid):
+    row = con.execute(
+        "SELECT kind,product_id,store_id,destination,qty FROM movements WHERE id=? AND status='pending'",
+        (mid,),
+    ).fetchone()
+    if not row:
+        raise ValueError("Phiếu không còn chờ duyệt")
+    kind, p, s, d, q = row
+    if not con.execute(
+        "SELECT 1 FROM products WHERE product_id=? AND active=1", (p,)
+    ).fetchone():
+        raise ValueError(
+            "SKU đã ngừng kinh doanh; hãy từ chối phiếu hoặc kiểm tra lại trạng thái"
         )
+    stock = con.execute(
+        "SELECT qty FROM operational_stock WHERE product_id=? AND store_id=?",
+        (p, s),
+    ).fetchone()
+    before = stock[0] if stock else None
+    if before is None and kind != "COUNT":
+        raise ValueError("Tồn chưa biết, cần kiểm kê trước")
+    if kind == "COUNT":
+        snapshot = con.execute(
+            "SELECT expected FROM movement_groups WHERE line_id=?", (mid,)
+        ).fetchone()
+        if snapshot is None or snapshot[0] != before:
+            raise ValueError("Tồn đã thay đổi hoặc thiếu mốc kiểm kê, cần đếm lại")
+    after = q if kind == "COUNT" else before + q if kind == "IN" else before - q
+    if after < 0:
+        raise ValueError("Không đủ hàng")
+    if kind == "TRANSFER":
+        dest = con.execute(
+            "SELECT qty FROM operational_stock WHERE product_id=? AND store_id=?",
+            (p, d),
+        ).fetchone()
+        if dest is None:
+            raise ValueError("Kho nhận cần kiểm kê trước")
         con.execute(
-            "UPDATE movements SET status='approved',approved_by=?,approved_at=CURRENT_TIMESTAMP,before_qty=?,after_qty=? WHERE id=?",
-            (user, before, after, mid),
+            "UPDATE operational_stock SET qty=? WHERE product_id=? AND store_id=?",
+            (dest[0] + q, p, d),
         )
         if con.execute(
             "SELECT 1 FROM sqlite_master WHERE name='stock_ledger'"
         ).fetchone():
             con.execute(
                 "INSERT INTO stock_ledger(movement_id,product_id,store_id,before_qty,after_qty,delta) VALUES(?,?,?,?,?,?)",
-                (
-                    mid,
-                    p,
-                    s,
-                    before,
-                    after,
-                    after - before if before is not None else None,
-                ),
+                (mid, p, d, dest[0], dest[0] + q, q),
             )
+    con.execute(
+        "INSERT INTO operational_stock VALUES(?,?,?) ON CONFLICT(product_id,store_id) DO UPDATE SET qty=excluded.qty",
+        (p, s, after),
+    )
+    con.execute(
+        "UPDATE movements SET status='approved',approved_by=?,approved_at=CURRENT_TIMESTAMP,before_qty=?,after_qty=? WHERE id=?",
+        (user, before, after, mid),
+    )
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name='stock_ledger'").fetchone():
+        con.execute(
+            "INSERT INTO stock_ledger(movement_id,product_id,store_id,before_qty,after_qty,delta) VALUES(?,?,?,?,?,?)",
+            (
+                mid,
+                p,
+                s,
+                before,
+                after,
+                after - before if before is not None else None,
+            ),
+        )
 
 
-def reject(con, user, mid):
+def reject(con, user, mid, reason="Không ghi lý do"):
+    if not reason.strip():
+        raise ValueError("Vui lòng nhập lý do từ chối")
     with con:
         con.execute("BEGIN IMMEDIATE")
         if actor(con, user)[0] != "manager":
             raise ValueError("Chỉ quản lý được từ chối")
-        changed = con.execute(
-            "UPDATE movements SET status='rejected',approved_by=?,approved_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'",
-            (user, mid),
-        ).rowcount
-        if changed != 1:
-            raise ValueError("Phiếu không còn chờ duyệt")
+        for mid in _members(con, mid):
+            changed = con.execute(
+                "UPDATE movements SET status='rejected',approved_by=?,approved_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'",
+                (user, mid),
+            ).rowcount
+            if changed != 1:
+                raise ValueError("Phiếu không còn chờ duyệt")
+            con.execute(
+                "INSERT OR IGNORE INTO movement_groups(line_id,document_id) VALUES(?,?)",
+                (mid, mid),
+            )
+            con.execute(
+                "UPDATE movement_groups SET reason=? WHERE line_id=?", (reason, mid)
+            )
 
 
 CATALOGS = {
@@ -298,7 +358,7 @@ def save_product(con, user, values, existing=None):
             )
 
 
-def stock_report(con, user, store=None):
+def stock_report(con, user, store=None, start=None, end=None):
     """Reconcile demo stock from migration anchor; unknown opening remains NULL."""
     import pandas as pd
 
@@ -307,7 +367,14 @@ def stock_report(con, user, store=None):
         if store is not None and store != assigned:
             raise ValueError("Không có quyền xem kho")
         store = assigned
-    sql = """WITH flow AS (
+    if start and end and str(start) > str(end):
+        raise ValueError("Ngày bắt đầu sau ngày kết thúc")
+    sql = """WITH bounds AS (SELECT ? lo, ? hi),
+    prior AS (SELECT product_id,store_id,MAX(id) last_id FROM stock_ledger,bounds
+      WHERE date(created_at)<lo GROUP BY product_id,store_id),
+    later AS (SELECT product_id,store_id,MIN(id) next_id FROM stock_ledger,bounds
+      WHERE date(created_at)>hi GROUP BY product_id,store_id),
+    flow AS (
       SELECT l.product_id,l.store_id,
       SUM(CASE WHEN m.kind='IN' OR (m.kind='TRANSFER' AND l.store_id=m.destination) THEN l.delta ELSE 0 END) received,
       SUM(CASE WHEN m.kind='OUT' OR (m.kind='TRANSFER' AND l.store_id=m.store_id) THEN -l.delta ELSE 0 END) issued,
@@ -315,22 +382,36 @@ def stock_report(con, user, store=None):
       SUM(CASE WHEN m.kind='IN' THEN l.delta ELSE 0 END) external_received,
       SUM(CASE WHEN m.kind='OUT' THEN -l.delta ELSE 0 END) external_issued,
       SUM(CASE WHEN m.kind='TRANSFER' AND l.store_id=m.destination THEN l.delta ELSE 0 END) transfer_received,
-      SUM(CASE WHEN m.kind='TRANSFER' AND l.store_id=m.store_id THEN -l.delta ELSE 0 END) transfer_issued,
-      SUM(CASE WHEN l.before_qty IS NULL THEN 1 ELSE 0 END) unknown_opening
-      FROM stock_ledger l JOIN movements m ON m.id=l.movement_id GROUP BY l.product_id,l.store_id)
-      SELECT s.product_id,s.store_id,o.qty opening_stock,COALESCE(f.received,0) received,COALESCE(f.issued,0) issued,
-      COALESCE(f.adjustment,0) adjustment,s.qty closing_stock,
+      SUM(CASE WHEN m.kind='TRANSFER' AND l.store_id=m.store_id THEN -l.delta ELSE 0 END) transfer_issued
+      FROM stock_ledger l JOIN movements m ON m.id=l.movement_id CROSS JOIN bounds
+      WHERE date(l.created_at) BETWEEN lo AND hi GROUP BY l.product_id,l.store_id)
+      SELECT s.product_id,s.store_id,p.description,COALESCE(a.after_qty,o.qty) opening_stock,COALESCE(f.received,0) received,COALESCE(f.issued,0) issued,
+      COALESCE(f.adjustment,0) adjustment,CASE WHEN b.id IS NULL THEN s.qty ELSE b.before_qty END closing_stock,
       COALESCE(f.external_received,0) external_received,COALESCE(f.external_issued,0) external_issued,
-      COALESCE(f.transfer_received,0) transfer_received,COALESCE(f.transfer_issued,0) transfer_issued,
-      CASE WHEN o.qty IS NULL OR f.unknown_opening>0 THEN NULL ELSE s.qty-(o.qty+COALESCE(f.received,0)-COALESCE(f.issued,0)+COALESCE(f.adjustment,0)) END reconciliation_difference
-      FROM operational_stock s LEFT JOIN stock_opening o USING(product_id,store_id) LEFT JOIN flow f USING(product_id,store_id)"""
-    return pd.read_sql_query(
+      COALESCE(f.transfer_received,0) transfer_received,COALESCE(f.transfer_issued,0) transfer_issued
+      FROM operational_stock s JOIN products p USING(product_id)
+      LEFT JOIN stock_opening o USING(product_id,store_id)
+      LEFT JOIN flow f USING(product_id,store_id)
+      LEFT JOIN prior USING(product_id,store_id)
+      LEFT JOIN later USING(product_id,store_id)
+      LEFT JOIN stock_ledger a ON a.id=prior.last_id
+      LEFT JOIN stock_ledger b ON b.id=later.next_id"""
+    params = [str(start or "0001-01-01"), str(end or "9999-12-31")]
+    report = pd.read_sql_query(
         sql
         + (" WHERE s.store_id=?" if store else "")
         + " ORDER BY s.store_id,s.product_id",
         con,
-        params=(store,) if store else (),
+        params=params + ([store] if store else []),
     )
+    report["reconciliation_difference"] = (
+        report.closing_stock
+        - report.opening_stock
+        - report.received
+        + report.issued
+        - report.adjustment
+    )
+    return report
 
 
 def save_user(con, user, name, password, role, store, active=True, existing=False):
@@ -377,3 +458,17 @@ def save_user(con, user, name, password, role, store, active=True, existing=Fals
                 "INSERT INTO users(username,password_hash,role,store_id,active) VALUES(?,?,?,?,?)",
                 (name, hash_password(password), role, assigned, int(active)),
             )
+
+
+def change_password(con, user, old, new):
+    """Xác minh lại tài khoản đang hoạt động trước khi đổi mật khẩu."""
+    with con:
+        con.execute("BEGIN IMMEDIATE")
+        if not auth(con, user, old):
+            raise ValueError("Mật khẩu hiện tại không đúng")
+        if len(new) < 8 or old == new:
+            raise ValueError("Dùng mật khẩu khác có ít nhất 8 ký tự")
+        con.execute(
+            "UPDATE users SET password_hash=? WHERE username=?",
+            (hash_password(new), user),
+        )

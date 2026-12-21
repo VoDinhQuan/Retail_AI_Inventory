@@ -1,8 +1,10 @@
 # Retail AI Inventory
 
+Bản cập nhật 21/12/2026 có [kết quả ML](docs/MODEL_EVALUATION.md), [chính sách](docs/INVENTORY_POLICY.md), [hướng dẫn](docs/USER_GUIDE.md) và [kiểm thử](docs/TEST_REPORT.md). Các báo cáo tháng 12 trước ngày 21 là đối chứng.
+
 **ỨNG DỤNG HỌC MÁY TRONG DỰ BÁO NHU CẦU VÀ TỐI ƯU HÓA CHÍNH SÁCH HÀNG TỒN KHO NGÀNH BÁN LẺ: NGHIÊN CỨU THỰC NGHIỆM TRÊN BỘ DỮ LIỆU RETAIL TRANSACTIONS AND STOCKS DATA.**
 
-Đồ án tốt nghiệp mức khá: Python 3.12, SQLite, Streamlit và Plotly. Giữ Moving Average, Random Forest, LightGBM. Dữ liệu đầy đủ 2.326 SKU / 40 cửa hàng; thực nghiệm 100 SKU được chọn từ Train.
+Đồ án sử dụng Python 3.12, SQLite, Streamlit và Plotly. Giữ Moving Average, Random Forest, LightGBM. Dữ liệu đầy đủ 2.326 SKU / 40 cửa hàng; thực nghiệm 100 SKU được chọn từ Train.
 
 Bản trình diễn trên nhánh `ui/simplified-final` sử dụng menu theo vai trò. Xem [bản đối chiếu chức năng và ảnh giao diện](docs/UI_SIMPLIFICATION.md).
 
@@ -107,3 +109,18 @@ Mỗi section chỉ ghi file kiểm chứng mới. `src.extra_analysis` cũng c�
 - src/reporting.py: phạm vi SKU–cửa hàng, chỉ số kinh doanh và trạng thái cảnh báo dùng chung.
 
 Giới hạn: phiếu đơn SKU; báo cáo demo từ mốc migration, chưa chọn khoảng ngày tùy ý; FK vật lý tập trung ở DB vận hành, fact lịch sử cũ được audit tham chiếu; không ERP/đơn mua thật/thông báo đẩy. Chưa xác minh quyền phân phối dataset hoặc tiền tệ. Đây là demo học thuật đã kiểm thử, không phải xác nhận nghiệm thu của giảng viên hoặc phần mềm vận hành doanh nghiệp.
+
+## Chạy lại các thí nghiệm trong VSCode
+
+Chọn interpreter .venv/Scripts/python.exe. Trong PowerShell tại thư mục dự án chạy .\run.bat để mở ứng dụng. Khi đã có dữ liệu, kích hoạt môi trường rồi dùng thư mục kết quả mới cho mỗi lần chạy.
+
+~~~powershell
+.\.venv\Scripts\Activate.ps1
+python -m src.experiments --output results/run_new
+python -m src.experiments --alternative --output results/alt_new
+python -m src.eda results/run_new
+python -m src.inventory_experiments --predictions results/run_new/backtest.csv --output results/inv_new
+python -m src.extra_analysis --output results/sensitivity_new
+~~~
+
+Thí nghiệm mới không tự thay bộ kết quả trên giao diện. Giữ ZIP, backup, tài khoản và database cục bộ.

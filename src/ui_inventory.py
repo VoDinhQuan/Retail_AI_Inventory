@@ -36,7 +36,53 @@ def overview(ctx):
         st.info(
             f"{inventory.loc[inventory.qty.isna(), 'product_id'].nunique():,} SKU có kho chưa biết tồn. {alerts.risk.eq('Chưa đánh giá').sum():,} SKU chưa đủ dữ liệu đánh giá rủi ro."
         )
+        pending = ctx.query(
+            "SELECT id,kind,product_id,qty,store_id FROM movements WHERE status='pending'"
+            + (" AND (store_id=? OR destination=?)" if ctx.store else ""),
+            (ctx.store, ctx.store) if ctx.store else (),
+        )
+        excess = alerts.get("excess_units", pd.Series(dtype=float)).gt(0).sum()
+        st.caption(f"{excess} SKU dư so với mục tiêu · {len(pending)} dòng chờ duyệt")
         overview_charts(ctx)
+        with st.expander("Ưu tiên nhập và phiếu chờ duyệt"):
+            show(
+                alerts[alerts.order.gt(0)]
+                .sort_values("order", ascending=False)
+                .head(10),
+                "Top cần nhập",
+            )
+            show(pending, "Dòng chờ duyệt")
+        with st.expander("Sản phẩm bán chạy và phân tích ABC"):
+            sales = ctx.history(
+                "SELECT product_id,sum(gross_sales) units,sum(revenue) revenue FROM sales"
+                + ctx.scope
+                + " GROUP BY product_id ORDER BY revenue DESC",
+                ctx.args,
+            )
+            chart(
+                px.bar(sales.nlargest(10, "units"), x="product_id", y="units"),
+                "Top 10 theo lượng bán",
+            )
+            positive = sales[sales.revenue.gt(0)].copy()
+            if not positive.empty:
+                positive["share"] = positive.revenue.cumsum() / positive.revenue.sum()
+                positive["abc"] = pd.cut(
+                    positive.share, [0, 0.8, 0.95, 1.001], labels=["A", "B", "C"]
+                )
+                chart(
+                    px.line(positive.reset_index(drop=True), y="share"),
+                    "Pareto theo thứ hạng doanh thu dương",
+                )
+                chart(
+                    px.bar(
+                        positive.groupby(
+                            "abc", observed=True, as_index=False
+                        ).revenue.sum(),
+                        x="abc",
+                        y="revenue",
+                    ),
+                    "ABC theo doanh thu dương trong phạm vi chọn",
+                )
 
 
 def overview_charts(ctx):
@@ -271,6 +317,9 @@ def movement_form(ctx):
             if kind == "TRANSFER"
             else None
         )
+        extra = st.text_area(
+            "Dòng bổ sung (mỗi dòng ghi SKU,số lượng)", key="extra_lines"
+        )
         note = st.text_input("Ghi chú", key="move_note")
         go = st.form_submit_button(
             "Tạo phiếu chờ duyệt", type="primary", key="move_submit"
@@ -286,6 +335,7 @@ def movement_form(ctx):
                 qty,
                 dest if kind == "TRANSFER" else None,
                 note,
+                parse_lines(extra),
             )
         )
     st.caption(
@@ -293,8 +343,27 @@ def movement_form(ctx):
     )
 
 
+def parse_lines(text):
+    rows = []
+    for line in text.splitlines():
+        if line.strip():
+            sku, _, qty = line.partition(",")
+            try:
+                rows.append((sku.strip(), int(qty)))
+            except ValueError:
+                raise ValueError(
+                    "Mỗi dòng cần mã SKU và số nguyên cách nhau bằng dấu phẩy"
+                )
+    return rows
+
+
 def movement_history(ctx):
-    sql = "SELECT * FROM movements"
+    sql = "SELECT *, id document_id FROM movements"
+    if ctx.con.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='movement_groups'"
+    ).fetchone():
+        sql = """SELECT m.*, COALESCE(g.document_id,m.id) document_id,g.reason
+                 FROM movements m LEFT JOIN movement_groups g ON g.line_id=m.id"""
     params = ()
     if ctx.store:
         sql += " WHERE store_id=? OR destination=?"
@@ -325,12 +394,17 @@ def movement_history(ctx):
     if ctx.manager:
         pending = frame[frame.status.eq("pending")]
         if not pending.empty:
-            mid = st.selectbox("Phiếu chờ duyệt", pending.id.tolist(), key="approve_id")
+            mid = st.selectbox(
+                "Phiếu chờ duyệt",
+                pending.document_id.unique().tolist(),
+                key="approve_id",
+            )
             a, b = st.columns(2)
             if a.button("Duyệt và cập nhật tồn", type="primary", key="approve_submit"):
                 action(lambda: approve(ctx.con, ctx.user, int(mid)))
+            reason = st.text_input("Lý do từ chối")
             if b.button("Từ chối phiếu", key="reject_submit"):
-                action(lambda: reject(ctx.con, ctx.user, int(mid)))
+                action(lambda: reject(ctx.con, ctx.user, int(mid), reason))
     download(frame, "phieu_kho")
 
 
@@ -353,9 +427,14 @@ def business_report(ctx):
 def stock_reports(ctx):
     st.subheader("Nhập – xuất – tồn demo")
     st.caption(
-        "Kỳ báo cáo từ thời điểm migration v1 đến hiện tại. Tồn đầu + nhập − xuất + điều chỉnh = tồn cuối. Điều chuyển ghi tại cả hai kho; tồn đầu chưa biết giữ trống."
+        "Ngày UTC theo sổ sau migration v1. Để trống để xem toàn kỳ. Tồn đầu + nhập − xuất + điều chỉnh = tồn cuối. Điều chuyển ghi tại cả hai kho; tồn đầu chưa biết giữ trống."
     )
-    report = stock_report(ctx.con, ctx.user, ctx.store)
+    start = st.date_input("Từ ngày", value=None, key="ledger_start")
+    end = st.date_input("Đến ngày", value=None, key="ledger_end")
+    if start and end and start > end:
+        st.warning("Ngày bắt đầu sau ngày kết thúc")
+        return
+    report = stock_report(ctx.con, ctx.user, ctx.store, start, end)
     st.caption(
         f"Nhập ngoài: {report.external_received.sum():,.0f} • Xuất ngoài: {report.external_issued.sum():,.0f} • Điều chuyển vào: {report.transfer_received.sum():,.0f} • Điều chuyển ra: {report.transfer_issued.sum():,.0f}. Điều chuyển nội bộ không được tính là nhập mới toàn hệ thống."
     )
@@ -368,5 +447,9 @@ def stock_reports(ctx):
         sql + (" WHERE l.store_id=?" if ctx.store else "") + " ORDER BY l.id DESC",
         ctx.args,
     )
+    if start:
+        ledger = ledger[ledger.created_at.str[:10] >= str(start)]
+    if end:
+        ledger = ledger[ledger.created_at.str[:10] <= str(end)]
     show(ledger, "Sổ biến động nhập, xuất và kiểm kê demo")
     download(ledger, "so_bien_dong")

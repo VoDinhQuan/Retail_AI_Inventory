@@ -2,7 +2,9 @@ import math
 import numpy as np
 
 
-def recommendation(stock, daily, lead=7, review=7, safety=0, incoming=0):
+def recommendation(
+    stock, daily, lead=7, review=7, safety=0, incoming=0, periodic=False
+):
     """Day-based ROP recommendation; order only when position has reached ROP.
 
     Incoming reduces the position gap. Without arrival dates, stockout risk is
@@ -36,15 +38,21 @@ def recommendation(stock, daily, lead=7, review=7, safety=0, incoming=0):
     )
     when = np.flatnonzero(stock + incoming - np.r_[0, np.cumsum(daily)] <= rop)
     gap = max(0, math.ceil(target - stock - incoming))
+    empty = np.flatnonzero(np.cumsum(daily) >= stock)
     return dict(
+        empty_day=0 if stock == 0 else int(empty[0] + 1) if len(empty) else None,
+        coverage_days=day - 1 if day else len(daily),
+        position=stock + incoming,
         rop=rop,
         target=target,
-        order=gap if stock + incoming <= rop else 0,
+        order=gap if periodic or stock + incoming <= rop else 0,
         replenishment_gap=gap,
         risk=risk,
         excess_units=max(0, math.floor(stock + incoming - target)),
         stockout_day=day,
-        order_in_days=int(when[0]) if len(when) else None,
+        order_in_days=(
+            (0 if gap else None) if periodic else (int(when[0]) if len(when) else None)
+        ),
     )
 
 
@@ -62,6 +70,7 @@ def simulate(
     minimum=None,
     maximum=None,
     initial_incoming=None,
+    protection=None,
 ):
     """Weekly lost-sales simulation. Receive, review/order, sell, charge end stock.
 
@@ -93,6 +102,12 @@ def simulate(
         or not 0 <= minimum <= maximum
     ):
         raise ValueError("Min-Max requires 0 <= min <= max")
+    if protection is not None and (
+        len(protection) != len(actual)
+        or not np.isfinite(protection).all()
+        or np.any(np.asarray(protection) < 0)
+    ):
+        raise ValueError("Invalid protection forecasts")
     pipeline = dict(initial_incoming or {})
     if any(
         not isinstance(t, int) or t < 0 or not np.isfinite(q) or q < 0
@@ -106,7 +121,8 @@ def simulate(
         stock += received
         opening = stock
         position = stock + sum(pipeline.values())
-        target = p * (lead + 1) + safety if policy == "order_up_to" else maximum
+        demand = protection[t] if protection is not None else p * (lead + 1)
+        target = demand + safety if policy == "order_up_to" else maximum
         q = (
             max(0, math.ceil(target - position))
             if policy == "order_up_to" or position <= minimum

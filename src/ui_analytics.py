@@ -6,14 +6,25 @@ from src.ui_common import RES, show, chart, download, audit
 
 def forecasts(ctx):
     ctx.require_manager()
+    frame = ctx.history("SELECT * FROM forecast")
+    if frame.empty:
+        st.info("Chưa có dự báo lịch sử.")
+        return
+    first = pd.Timestamp(frame.date.min())
+    names = dict(
+        ctx.con.execute("SELECT product_id,description FROM historical.products")
+    )
     st.info(
-        "100 SKU được chọn từ Train • dự báo gộp toàn hệ thống • lượng bán quan sát làm đại diện nhu cầu. Dự báo lịch sử bắt đầu 25/04/2026."
+        f"{frame.product_id.nunique()} SKU chọn từ Train • bán gộp toàn hệ thống đại diện nhu cầu • dự báo lịch sử từ {first.date()}"
     )
     with st.container(border=True, key="ui_card_forecast_filters"):
-        frame = ctx.history("SELECT * FROM forecast")
+
         c1, c2, c3 = st.columns(3)
         pid = c1.selectbox(
-            "SKU thực nghiệm", sorted(frame.product_id.unique()), key="forecast_product"
+            "SKU thực nghiệm",
+            sorted(frame.product_id.unique()),
+            key="forecast_product",
+            format_func=lambda x: f"{x} · {names.get(x, x)}",
         )
         methods = frame.model.unique().tolist()
         model = c2.selectbox(
@@ -37,15 +48,51 @@ def forecasts(ctx):
     history = (
         history.set_index("date")
         .reindex(
-            pd.date_range("2025-06-01", "2026-04-24").strftime("%Y-%m-%d"), fill_value=0
+            pd.date_range(end=first - pd.Timedelta(days=1), periods=60).strftime(
+                "%Y-%m-%d"
+            ),
+            fill_value=0,
         )
         .rename_axis("date")
         .reset_index()
         .tail(60)
     )
     st.metric(
-        "Tổng dự báo gốc từ 25/04/2026", f"{pred.forecast.sum():.1f}", border=True
+        f"Tổng dự báo gốc từ {first.date()}", f"{pred.forecast.sum():.1f}", border=True
     )
+    from src.policy import recommendation
+
+    stock, known, total = ctx.con.execute(
+        """SELECT sum(qty),count(qty),count(*)
+        FROM store_products LEFT JOIN operational_stock USING(product_id,store_id)
+        WHERE product_id=?""",
+        (pid,),
+    ).fetchone()
+    if known and known == total:
+        daily = (
+            frame[frame.product_id.eq(pid) & frame.model.eq(model)]
+            .sort_values("date")
+            .forecast.to_numpy()
+        )
+        if len(daily) >= 14:
+            import math
+
+            r = recommendation(
+                stock, daily, safety=math.ceil(sum(daily[:14]) * 0.25), periodic=True
+            )
+            day = r["stockout_day"]
+            shortage = (
+                (first + pd.Timedelta(days=day - 1)).date()
+                if day
+                else "Chưa thiếu trong kỳ"
+            )
+            st.caption(
+                f"Tồn demo {stock} · đủ {r['coverage_days']} ngày trong chuỗi · thiếu từ {shortage} · đề xuất {r['order']} đơn vị. Giả định giao 7 ngày, kiểm tra 7 ngày, đệm 25%, dùng chuỗi đầy đủ."
+            )
+    else:
+        st.caption(
+            f"Biết tồn ở {known}/{total} kho có ghi nhận. Chưa đủ số liệu tính ngày thiếu toàn hệ thống."
+        )
     plot = pd.concat([history, pred[["date", "forecast"]]], ignore_index=True)
     chart(
         px.line(
@@ -70,7 +117,12 @@ def evaluation(ctx, pid, model, horizon):
         advanced = st.container()
     new = version != "Kết quả gốc"
     st.subheader("So sánh mô hình và cách dự báo")
-    path = RES / "graduation_v1/metrics.csv"
+    folder = (
+        RES / "review21"
+        if (RES / "review21/metrics.csv").exists()
+        else RES / "graduation_v1"
+    )
+    path = folder / "metrics.csv"
     if new and not path.exists():
         st.info("Chưa chạy src.experiments.")
         return
@@ -105,7 +157,7 @@ def evaluation(ctx, pid, model, horizon):
                     else "Đệ quy từng ngày rồi cộng"
                 ),
             )
-            back = pd.read_csv(RES / "graduation_v1/backtest.csv")
+            back = pd.read_csv(folder / "backtest.csv")
             bt = back[
                 back.product_id.eq(pid)
                 & back.model.eq(model)
@@ -159,7 +211,7 @@ def alerts(ctx):
     from src.reporting import alert_view
 
     st.caption(
-        "Dự báo lịch sử từ 25/04/2026; tồn demo có thể đã đổi. Không có hàng đang đặt hoặc nhu cầu tồn đọng thực tế."
+        "Dự báo lịch sử; tồn demo có thể đã đổi. Không có hàng đang đặt hoặc nhu cầu tồn đọng thực tế."
     )
     suppliers = ctx.query("SELECT name,lead_days FROM suppliers ORDER BY name")
     if suppliers.empty:
@@ -204,7 +256,7 @@ def alerts(ctx):
     if state != "Tất cả":
         frame = frame[frame.status.eq(state)]
     st.info(
-        "Toàn hệ thống: ML/baseline được đánh giá trên 100 SKU gộp, mặc định MA chọn bằng Validation; ngoài phạm vi phải ghi thiếu dự báo."
+        "Toàn hệ thống: ML/baseline được đánh giá trên nhóm SKU gộp, mặc định MA chọn bằng Validation; ngoài phạm vi phải ghi thiếu dự báo."
         if ctx.store is None
         else "Cửa hàng: Moving Average 28 ngày, chỉ trên SKU từng ghi nhận tại cửa hàng. Không có bán 28 ngày khác với không có lịch sử bán."
     )
@@ -220,7 +272,7 @@ def alerts(ctx):
     )
     download(frame, "de_xuat_nhap")
     st.caption(
-        "Lượng đề xuất bằng 0 khi chưa chạm ROP hoặc SKU ngừng kinh doanh; ô trống nghĩa là chưa đủ dữ liệu. Khoảng bù mục tiêu chưa phải đơn đặt hàng. Mọi số ngày đều tính từ mốc lịch sử, không phải hôm nay."
+        "Giả định hôm nay là kỳ kiểm tra tại mốc dữ liệu. Đặt ngay phần thiếu đến mức mục tiêu, ROP chỉ để tham khảo. SKU ngừng kinh doanh không đặt; ô trống nghĩa là chưa đủ dữ liệu. Khoảng bù mục tiêu chưa phải đơn đặt hàng. Mọi số ngày đều tính từ mốc lịch sử, không phải hôm nay."
     )
 
 
@@ -236,7 +288,11 @@ def experiments(ctx):
         folder = RES / (
             "inventory_v1"
             if version == "Dự báo recursive gốc"
-            else "inventory_graduation_v1"
+            else (
+                "inventory21"
+                if (RES / "inventory21/config.json").exists()
+                else "inventory_graduation_v1"
+            )
         )
         config = folder / "config.json"
         if not config.exists():
@@ -246,7 +302,7 @@ def experiments(ctx):
 
         settings = json.loads(config.read_text())
         st.info(
-            f"{settings['eligible_skus']}/100 SKU đủ điều kiện; mô phỏng kho gộp, lượng bán quan sát, Lead Time 1 tuần. Các mức tồn đầu là giả định."
+            f"{settings['eligible_skus']}/{settings['selected_skus']} SKU đủ điều kiện; mô phỏng kho gộp, lượng bán quan sát, Lead Time 1 tuần. Các mức tồn đầu là giả định."
         )
         fraction = st.selectbox(
             "Tồn đầu so với mức ghi nhận",
@@ -292,7 +348,7 @@ def experiments(ctx):
         ),
         "Tỷ lệ đáp ứng lượng bán theo chính sách và cách dự báo",
     )
-    download(all_results, "ket_qua_mo_phong")
+    download(result, "ket_qua_mo_phong")
     with st.expander("Phân tích nâng cao", key="inventory_advanced"):
         components = result.melt(
             id_vars=["model", "policy", "strategy"],
@@ -336,12 +392,12 @@ def experiments(ctx):
             ),
             "Biến động tồn cuối tuần trong cùng kịch bản tồn đầu",
         )
-        if (RES / "sensitivity.csv").exists():
+        if (RES / "sensitivity21/sensitivity.csv").exists():
             st.subheader("Độ nhạy Lead Time và chi phí — kết quả gốc")
             st.caption(
-                "Cùng 27 SKU và nhu cầu quan sát, tồn đầu 100%; chỉ thay tham số được ghi ở tên kịch bản. Không quy toàn bộ hiệu quả chính sách cho Machine Learning."
+                "Cùng nhóm SKU đủ điều kiện và nhu cầu quan sát, tồn đầu 100%; chỉ thay tham số được ghi ở tên kịch bản. Không quy toàn bộ hiệu quả chính sách cho Machine Learning."
             )
-            sensitivity = pd.read_csv(RES / "sensitivity.csv")
+            sensitivity = pd.read_csv(RES / "sensitivity21/sensitivity.csv")
             show(sensitivity)
             chart(
                 px.bar(
@@ -376,5 +432,6 @@ def planning(ctx):
     with risk:
         alerts(ctx)
     with study:
-        evaluation(ctx, *selection)
+        if selection:
+            evaluation(ctx, *selection)
         experiments(ctx)

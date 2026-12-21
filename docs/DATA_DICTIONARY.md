@@ -76,3 +76,7 @@ Trạng thái sản phẩm UI dựa trên union `store_products` đã ghi nhận
 Nhập–xuất–tồn có thêm `external_received`, `external_issued`, `transfer_received`, `transfer_issued`. `received`/`issued` cũ vẫn là tổng vào/ra (gồm điều chuyển) để đối soát từng kho. Toàn hệ thống chỉ tính external_received là nhập mới; điều chuyển vào/ra phải bù nhau. Không cộng snapshot nhiều ngày để tính tồn hiện tại.
 
 `replenishment_gap` là chênh lệch từ inventory position đến target; `order` chỉ đề xuất khi đã chạm ROP. SKU inactive luôn order=0; tồn chưa biết/dự báo thiếu/Lead+Review quá 30 ngày giữ order trống. Sản phẩm còn tồn mà không bán 28 ngày vẫn được hiển thị để kiểm tra, không coi là an toàn mặc định.
+
+## Bổ sung 21/12
+
+movement_groups.line_id và document_id là khóa số nguyên trỏ tới movements. expected có thể trống khi chưa biết tồn. reason là văn bản. Trong backtest, origin là ngày đầu kỳ, actual và forecast là tổng đơn vị SKU. Trong sku_errors, origins là số mốc. Trong summary, orders đếm lần đặt dương theo SKU, terminal_incoming là tổng đang vận chuyển sau tuần cuối.

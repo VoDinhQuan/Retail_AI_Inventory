@@ -3,8 +3,8 @@
 from contextlib import closing
 import streamlit as st
 from src.database import connect
-from src.operations import auth, actor
-from src.ui_common import Context, db_path
+from src.operations import auth, actor, change_password
+from src.ui_common import Context, db_path, action
 from src.ui_inventory import overview, products, movements
 from src.ui_analytics import planning, alerts
 from src.ui_admin import admin
@@ -102,7 +102,16 @@ with closing(connect(db_path())) as con:
             color="blue",
         )
         st.caption(user)
-        st.caption("Dữ liệu đến 24/04/2026 • Kho demo riêng")
+        latest = con.execute("SELECT date(max(date)) FROM historical.sales").fetchone()[
+            0
+        ]
+        st.caption(f"Dữ liệu đến {latest or 'chưa xác định'} • Kho demo riêng")
+        with st.expander("Đổi mật khẩu"):
+            with st.form("password_change", clear_on_submit=True):
+                old = st.text_input("Mật khẩu hiện tại", type="password")
+                new = st.text_input("Mật khẩu mới", type="password")
+                if st.form_submit_button("Lưu mật khẩu"):
+                    action(lambda: change_password(con, user, old, new))
         if st.button(
             "Đăng xuất", icon=":material/logout:", key="logout", width="stretch"
         ):

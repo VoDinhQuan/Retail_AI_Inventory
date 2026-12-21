@@ -1,3 +1,9 @@
+# Cập nhật 21/12/2026
+
+Đã chạy review21, alternative21, inventory21, sensitivity21 và EDA. Moving Average vẫn được Validation chọn. 58 ca pytest đạt và một AppTest bổ sung đạt riêng. Không thay cơ sở dữ liệu gốc. Đọc [kế hoạch và việc còn mở](docs/IMPLEMENTATION_PLAN.md), [đối chiếu](docs/REQUIREMENTS_CHECKLIST.md), [thay đổi](docs/CHANGELOG.md) và [kiểm thử](docs/TEST_REPORT.md). Phần dưới là báo cáo cũ, quy tắc ROP và số ca kiểm thử đã được cập nhật ở trên.
+
+---
+
 ﻿# Trạng thái đồ án Retail AI Inventory
 
 Cập nhật 08/12/2026 — branch `graduation/final-polish`. Đã rà soát Phase 0–9 trong phạm vi cố định. Xem [FINAL_REVIEW](docs/FINAL_REVIEW.md) để có audit, lỗi đã sửa, đối chiếu từng mã giảng viên, điểm tự đánh giá, ảnh và điều kiện chuyển sang báo cáo. Đây không phải xác nhận nghiệm thu học thuật hoặc hệ thống đã triển khai doanh nghiệp.

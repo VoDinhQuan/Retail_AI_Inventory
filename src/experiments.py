@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import argparse
+from time import perf_counter
 import hashlib
 import json
 import platform
@@ -24,11 +25,15 @@ def features(history, day, categories):
     h = np.asarray(history, dtype=float)
     if h.ndim != 2 or h.shape[1] < 28:
         raise ValueError("At least 28 historical days required")
-    values = {f"lag{k}": h[:, -k] for k in (1, 7, 14, 28)}
+    values = {f"lag{k}": h[:, -k] for k in (1, 2, 3, 7, 14, 21, 28)}
     for k in (7, 14, 28):
         values[f"mean{k}"] = h[:, -k:].mean(1)
         values[f"std{k}"] = h[:, -k:].std(1)
         values[f"sale_ratio{k}"] = (h[:, -k:] > 0).mean(1)
+    values["max7"] = h[:, -7:].max(1)
+    values["trend"] = values["mean7"] - h[:, -14:-7].mean(1)
+    values["zero28"] = (h[:, -28:] == 0).mean(1)
+    values["weekend"] = int(day.dayofweek >= 5)
     positive = h > 0
     # A never-sold series is censored at the available history length.
     values["days_since_sale"] = np.where(
@@ -52,14 +57,19 @@ def training_set(arr, dates, categories, horizon, cutoff=TRAIN_END):
     return pd.concat(xs, ignore_index=True), np.concatenate(ys), origins
 
 
-def estimators():
+def estimators(alternative=False):
     return {
         "Random Forest": RandomForestRegressor(
-            n_estimators=100, max_depth=9, min_samples_leaf=5, random_state=42, n_jobs=1
+            n_estimators=100,
+            max_depth=7 if alternative else 9,
+            min_samples_leaf=12 if alternative else 5,
+            random_state=42,
+            n_jobs=1,
         ),
         "LightGBM": LGBMRegressor(
             n_estimators=120,
-            num_leaves=15,
+            num_leaves=9 if alternative else 15,
+            objective="poisson" if alternative else "regression",
             learning_rate=0.05,
             random_state=42,
             n_jobs=1,
@@ -144,7 +154,7 @@ def data_audit(con, output):
     return report
 
 
-def main(output):
+def main(output, alternative=False):
     from src.bootstrap import verify_inputs
 
     verify_inputs()
@@ -185,11 +195,15 @@ def main(output):
         .reindex(index=ids, columns=dates, fill_value=0)
     )
     arr = y.to_numpy(float)
-    fitted, training = {}, []
+    fitted, training, timings = {}, [], []
     for horizon in (1, *HORIZONS):
         x, target, origins = training_set(arr, dates, category, horizon)
-        for name, model in estimators().items():
+        for name, model in estimators(alternative).items():
+            start = perf_counter()
             model.fit(x, target)
+            timings.append(
+                dict(model=name, horizon=horizon, seconds=perf_counter() - start)
+            )
             fitted[horizon, name] = model
             joblib.dump(
                 model, output / "models" / f'{name.replace(" ", "_")}_{horizon}d.joblib'
@@ -204,6 +218,7 @@ def main(output):
                 ),
             )
         )
+    pd.DataFrame(timings).to_csv(output / "timings.csv", index=False)
     rows = []
     for split, lo, hi in [
         ("validation", TRAIN_END + pd.Timedelta(days=1), VAL_END),
@@ -290,7 +305,7 @@ def main(output):
         created_utc=datetime.now(timezone.utc).isoformat(),
         post_test_exploratory=True,
         warning="Legacy Test was already observed; this is not a new untouched holdout.",
-        scope="100 frozen Train-selected pooled SKUs; observed gross sales, not latent demand",
+        scope=f"{len(ids)} frozen Train-selected pooled SKUs; observed gross sales, not latent demand",
         train_end=str(TRAIN_END.date()),
         validation_end=str(VAL_END.date()),
         test_end=str(END.date()),
@@ -299,7 +314,7 @@ def main(output):
         category_constant=len(vocab) == 1,
         training=training,
         python=platform.python_version(),
-        models={k: v.get_params() for k, v in estimators().items()},
+        models={k: v.get_params() for k, v in estimators(alternative).items()},
         selected_sha256=hashlib.sha256(
             (ROOT / "results/selected.csv").read_bytes()
         ).hexdigest(),
@@ -357,4 +372,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output", required=True, help="New, non-existing run directory"
     )
-    main(parser.parse_args().output)
+    parser.add_argument("--alternative", action="store_true")
+    args = parser.parse_args()
+    main(args.output, args.alternative)
