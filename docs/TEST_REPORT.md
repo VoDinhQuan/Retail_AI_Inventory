@@ -19,3 +19,13 @@ Lượt pytest cuối với -v -p no:cacheprovider và thư mục tạm riêng g
 - AppTest hai phiên trên bản sao thử nghiệm kiểm tra số dư 50, lập xuất vẫn 50, duyệt còn 10, mở bản nháp và gửi phiếu đều giữ 10, xác nhận duyệt nhập đạt 60.
 - Chromium 1366 × 850 kiểm tra nhân viên mở phiếu từ Dashboard, sửa soạn phiếu điền sẵn 50, gửi duyệt, lọc một SKU và tải CSV 1 dòng 12 cột. Đã đối chiếu SKU, lượng chờ 50 và mã tự điền khi chuyển sang kiểm kê. Chưa kiểm tra mọi tổ hợp bộ lọc trên trình duyệt thật.
 - Bản sao SQLite Backup API backups/linked_demo.db và backups/linked_retail.db khớp định nghĩa bảng và dữ liệu gốc khi đối chiếu bằng SHA-256. Không huấn luyện lại ML.
+
+
+## Tự động hóa
+
+Lần chạy toàn bộ bằng python -m pytest -v -p no:cacheprovider --basetemp=test-artifacts/auto03 đạt 77 ca trong 165,24 giây. Dùng một đường dẫn tạm mới khi chạy lại. Compileall và pip check đạt. Kết quả riêng trên bản sao thử nghiệm gồm
+
+- Chromium 1440 × 900 kiểm tra kỳ 26/03–24/04/2026, so với 24/02–25/03/2026. Doanh thu giảm 37,4%, lượng bán giảm 34,7%. SKU đầu PROD-100804 có tổng dự báo 7 ngày 32,3. Đổi kỳ sang 14 ngày vẫn giữ PROD-140871 đã chọn, không ghi phiếu.
+- AppTest điều chuyển 25 từ nguồn 85 đến kho có 10, ghi nhận 60 và 35 sau duyệt. Kiểm thử hồi quy chặn khi ngưỡng nguồn đổi trước duyệt.
+- AppTest phiếu nhập điền 50 khi tồn 10, mục tiêu 60. Kiểm kê thực đếm 8 gợi ý chênh lệch −2. Không tăng số phiếu khi chỉ xem. Kiểm tra hàm tải với nút mô phỏng cho đúng tên nhap_xuat_ton_STR-1006_2026-03-26_2026-04-24.csv và byte CSV theo bảng.
+- Băm định nghĩa bảng và từng dòng của hai DB trùng bản SQLite Backup API auto26-demo.db và auto26-retail.db. Không thử tải đồng thời hoặc mọi tổ hợp bộ lọc trên Chromium.

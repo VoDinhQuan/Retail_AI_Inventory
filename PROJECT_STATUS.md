@@ -1,3 +1,7 @@
+# Tự động hóa tại kho và lựa chọn dự báo
+
+Dashboard mặc định 30 ngày kết thúc ở ngày bán cuối. Trang dự báo chỉ yêu cầu SKU và kỳ. Xếp hạng theo dự báo sau khi kiểm tra chuỗi ngày và chọn WAPE Validation. Mô hình và dữ liệu thử nghiệm giữ nguyên. Không tự tạo hoặc duyệt phiếu. Bản này đạt 77 kiểm thử. Xem [quy trình](docs/USER_GUIDE.md#tự-động-hóa-và-cách-trình-diễn), [quy tắc ML](docs/MODEL_EVALUATION.md), [chính sách kho](docs/INVENTORY_POLICY.md) và [kiểm thử](docs/TEST_REPORT.md).
+
 # Cập nhật liên kết và trải nghiệm
 
 Cảnh báo mở phiếu điền sẵn trong Giao dịch kho, cần bấm Tạo phiếu chờ duyệt để ghi. Ngưỡng và lịch sử theo cặp SKU–kho. Tải CSV sản phẩm cùng các cột đang xem. Kỳ lịch sử trên Tổng quan tách khỏi sổ kho UTC. Đọc [hướng dẫn thao tác](docs/USER_GUIDE.md) và [kiểm thử](docs/TEST_REPORT.md). Các phần bên dưới ghi nhận các mốc trước đó.

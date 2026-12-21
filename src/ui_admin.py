@@ -32,6 +32,17 @@ def product_editor(ctx):
     )
     existing = None if selected == "Thêm mới" else selected
     old = products.set_index("product_id").loc[existing].to_dict() if existing else {}
+    if existing:
+        units, waiting = ctx.con.execute(
+            """SELECT
+            (SELECT SUM(qty) FROM operational_stock WHERE product_id=?),
+            (SELECT COUNT(*) FROM movements WHERE product_id=? AND status='pending')""",
+            (existing, existing),
+        ).fetchone()
+        if units or waiting:
+            st.warning(
+                f"Còn {units or 0} đơn vị đã ghi nhận và {waiting} dòng chờ. Kiểm tra trước khi ngừng kinh doanh."
+            )
     prefix = "product_" + (existing or "new") + "_"
     with st.container(key="ui_card_product_form"), st.form("product_form"):
         left, right = st.columns(2)
@@ -119,6 +130,16 @@ def catalog_editor(ctx, suppliers=False):
     )
     old = None if selected == "Thêm mới" else selected
     row = frame.set_index("name").loc[old].to_dict() if old else {}
+    if old:
+        from src.operations import CATALOGS
+
+        count = ctx.con.execute(
+            f"SELECT COUNT(*) FROM products WHERE {CATALOGS[table]}=?", (old,)
+        ).fetchone()[0]
+        if count:
+            st.caption(
+                f"Đang liên kết với {count} sản phẩm. Kiểm tra trước khi ngừng hoạt động."
+            )
     prefix = "catalog_" + table + "_" + (old or "new") + "_"
     with st.container(key="ui_card_catalog_" + table), st.form("catalog_form_" + table):
         name = st.text_input("Tên", old or "", key=prefix + "name")
@@ -164,6 +185,15 @@ def user_editor(ctx):
         if target != "Thêm mới"
         else {}
     )
+    if old and old.get("active"):
+        waiting = ctx.con.execute(
+            "SELECT count(*) FROM movements WHERE created_by=? AND status='pending'",
+            (target,),
+        ).fetchone()[0]
+        if waiting:
+            st.warning(
+                f"Tài khoản có {waiting} dòng đang chờ duyệt. Kiểm tra trước khi khóa hoặc đổi quyền."
+            )
     prefix = "user_" + target + "_"
     stores = ctx.query(
         "SELECT store_id FROM stores ORDER BY store_id"

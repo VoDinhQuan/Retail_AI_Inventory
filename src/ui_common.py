@@ -126,6 +126,8 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
         "pending_qty": "Chờ nhập",
         "processing": "Xử lý",
         "reserved": "Chờ xuất",
+        "priority": "Ưu tiên",
+        "action": "Gợi ý",
         "minimum": "Ngưỡng tối thiểu",
         "target": "Tồn mục tiêu",
         "order": "Lượng đề xuất",
@@ -314,11 +316,20 @@ def chart(fig, caption, height=390):
         st.plotly_chart(fig, width="stretch", alt=caption)
 
 
-def download(frame, name):
+def download(frame, name, store=None, period=None):
+    from datetime import date
+    import re
+
+    scope = re.sub(r"[^\w-]", "_", str(store or "toan_he_thong"))
+    stamp = date.today().isoformat()
+    if period:
+        start, end = period
+        stamp = f"{start or 'dau'}_{end or 'cuoi'}"
+
     st.download_button(
         "Tải CSV",
         lambda: frame.to_csv(index=False).encode("utf-8-sig"),
-        name + ".csv",
+        f"{name}_{scope}_{stamp}.csv",
         "text/csv",
         on_click="ignore",
         key="download_" + name,

@@ -152,6 +152,8 @@ def _validate_request(con, pid, store, source, qty, snapshot):
     ).fetchone()
     if not row or tuple(row) != tuple(snapshot) or row[0] > row[1]:
         raise ValueError("Tồn hoặc ngưỡng đã đổi, hãy xem lại đề xuất")
+    if qty > row[2] - row[0]:
+        raise ValueError("Lượng đề nghị vượt phần thiếu đến mục tiêu")
     if source:
         donor = con.execute(
             """SELECT qty-target-COALESCE((SELECT sum(qty) FROM movements
@@ -240,6 +242,10 @@ def create(
                                     f"{sku} không đủ lượng khả dụng để xuất"
                                 )
             mid = _line(con, user, kind, sku, s, amount, destination, note)
+            if kind == "TRANSFER" and suggestion is not None:
+                con.execute("""CREATE TABLE IF NOT EXISTS suggested_transfers(
+                    line_id INTEGER PRIMARY KEY REFERENCES movements(id))""")
+                con.execute("INSERT INTO suggested_transfers VALUES(?)", (mid,))
             header = header or mid
             con.execute(
                 """INSERT INTO movement_groups(line_id,document_id,expected)
@@ -332,6 +338,34 @@ def _post(con, user, mid):
         ).fetchone()
         if dest is None:
             raise ValueError("Kho nhận cần kiểm kê trước")
+        # Kiểm tra lại phần dư sau các cam kết khác ngay khi duyệt đề xuất.
+        if (
+            con.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='suggested_transfers'"
+            ).fetchone()
+            and con.execute(
+                "SELECT 1 FROM suggested_transfers WHERE line_id=?", (mid,)
+            ).fetchone()
+        ):
+            reserved = con.execute(
+                """SELECT COALESCE(SUM(qty),0) FROM movements WHERE id<>? AND
+                product_id=? AND store_id=? AND status='pending' AND kind IN ('TRANSFER','OUT')""",
+                (mid, p, s),
+            ).fetchone()[0]
+            limits = dict(
+                con.execute(
+                    "SELECT store_id,target FROM stock_limits WHERE product_id=?", (p,)
+                )
+            )
+            if (
+                s not in limits
+                or d not in limits
+                or after - reserved < limits[s]
+                or dest[0] + q > limits[d]
+            ):
+                raise ValueError(
+                    "Tồn hoặc ngưỡng đã đổi. Hãy từ chối và kiểm tra lại gợi ý điều chuyển."
+                )
         con.execute(
             "UPDATE operational_stock SET qty=? WHERE product_id=? AND store_id=?",
             (dest[0] + q, p, d),
@@ -586,6 +620,13 @@ def save_user(con, user, name, password, role, store, active=True, existing=Fals
             ).fetchone()
         ):
             raise ValueError("Kho phân công không hợp lệ")
+        if (
+            not existing
+            and con.execute(
+                "SELECT 1 FROM users WHERE username=? COLLATE NOCASE", (name,)
+            ).fetchone()
+        ):
+            raise ValueError("Tên tài khoản đã được sử dụng")
         assigned = store if role == "staff" else None
         if existing:
             if (

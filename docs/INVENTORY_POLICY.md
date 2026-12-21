@@ -7,3 +7,10 @@ inventory21 dùng 27 SKU đủ tồn, chi phí dương và bao phủ ít nhất 
 Với 100% tồn và đệ quy, trên 921 đơn vị, MA thiếu 4, 11 lần đặt, chi phí 1640,17. LightGBM thiếu 1, 10 lần đặt, chi phí 1569,74. Chi phí thiếu giảm 75,90 và phí đặt giảm 5, vượt mức tăng giữ kho 10,47. WAPE toàn nhóm không tối thiểu hóa chi phí nhóm nhỏ. Chi phí = tồn cuối tuần × giá vốn × 20% / 52 + thiếu × giá vốn × 50% + 5 mỗi lần đặt. Fill rate = lượng đáp ứng / tổng bán quan sát. Không định giá hàng về sau kỳ.
 
 sensitivity21 dùng đối chứng cũ 7 tuần, nhân dự báo tuần theo kỳ bảo vệ. MA cơ sở 1824,87, bỏ đệm 1792,98, giao 2 tuần 1951,61, giữ kho 30% 2659,20, thiếu 100% 1926,07. Không so trực tiếp hai kỳ hoặc suy ra tiết kiệm thực tế.
+
+
+## Ngưỡng vận hành và điều chuyển
+
+Khi có lịch sử tại kho từ ít nhất 28 ngày trước tính cả ngày cuối, bán dương trong cửa sổ và nhà cung cấp hoạt động, đặt d bằng tổng bán 28 ngày chia 28, L là thời gian giao đã cấu hình, R mặc định 7 ngày. Đệm B = ceil(0,25 × d × (L + R)). Mức tối thiểu gợi ý = ceil(d × L) + B. Mục tiêu = ceil(d × (L + R)) + B, tối thiểu cao hơn ngưỡng một đơn vị. Đây là gợi ý cần quản lý xác nhận. Ngưỡng đã lưu được ưu tiên. Không suy ra nhu cầu hiện tại từ chuỗi gộp.
+
+Khi tồn ≤ ngưỡng, phần thiếu bằng max(0, mục tiêu − tồn − chờ đến). Không cộng hàng chờ vào số dư. Lượng dư an toàn = max(0, tồn − mục tiêu − chờ đi). Chọn kho có dư lớn nhất, đề nghị min(dư, thiếu). Bảng suggested_transfers chỉ lưu mã dòng tham chiếu movements khi người dùng gửi phiếu từ gợi ý. Lúc duyệt, kiểm tra lại mục tiêu hai kho và lượng giữ chỗ khác. Nếu không còn đủ điều kiện thì không cập nhật tồn.

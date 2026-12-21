@@ -1,46 +1,86 @@
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from src.ui_common import RES, show, chart, download, audit
+from src.ui_common import RES, show, chart, download
+from src.automation import METHODS, rank_forecasts, validation_scores, change_text
 
 
 def forecasts(ctx):
     ctx.require_manager()
-    frame = ctx.history("SELECT * FROM forecast")
+    frame = ctx.history("SELECT * FROM historical.forecast")
     if frame.empty:
         st.info("Chưa có dự báo lịch sử.")
         return
-    first = pd.Timestamp(frame.date.min())
+    last = ctx.history("SELECT date(max(date)) last FROM historical.sales").iloc[0, 0]
+    if not last:
+        st.info("Thiếu mốc bán cuối để kiểm tra chuỗi dự báo.")
+        return
+    first = pd.Timestamp(last) + pd.Timedelta(days=1)
     names = dict(
         ctx.con.execute("SELECT product_id,description FROM historical.products")
     )
+    recent = (
+        ctx.history(
+            """SELECT product_id,sum(gross_sales) units FROM historical.sales
+        WHERE date>=date(?,'-27 days') AND date<date(?,'+1 day') GROUP BY product_id""",
+            (last, last),
+        )
+        .set_index("product_id")
+        .units
+    )
+    metrics = ctx.history(
+        "SELECT model,split,horizon,WAPE FROM historical.metrics WHERE split='validation'"
+    )
     st.info(
-        f"{frame.product_id.nunique()} SKU chọn từ Train • bán gộp toàn hệ thống đại diện nhu cầu • dự báo lịch sử từ {first.date()}"
+        f"Dự báo lịch sử toàn hệ thống từ {first.date()} · Lượng bán đại diện nhu cầu, không áp dụng trực tiếp cho từng kho."
     )
     with st.container(border=True, key="ui_card_forecast_filters"):
-
-        c1, c2, c3 = st.columns(3)
-        pid = c1.selectbox(
-            "SKU thực nghiệm",
-            sorted(frame.product_id.unique()),
-            key="forecast_product",
-            format_func=lambda x: f"{x} · {names.get(x, x)}",
-        )
-        methods = frame.model.unique().tolist()
-        model = c2.selectbox(
-            "Phương pháp",
-            methods,
-            index=methods.index(audit()["best_validation_7d"]),
-            key="forecast_model",
-        )
-        horizon = c3.selectbox(
+        left, right = st.columns([3, 1])
+        horizon = right.selectbox(
             "Khoảng dự báo (ngày)", [7, 14, 30], key="forecast_horizon"
         )
-    pred = (
-        frame[frame.product_id.eq(pid) & frame.model.eq(model)]
-        .sort_values("date")
-        .head(horizon)
-    )
+        ranked = rank_forecasts(frame, metrics, horizon, first, recent)
+        if ranked.empty:
+            st.warning("Không có chuỗi ngày đầy đủ. Hãy chọn kỳ khác.")
+            return
+        missing = frame.product_id.nunique() - len(ranked)
+        if missing:
+            st.caption(f"{missing} SKU thiếu chuỗi hợp lệ cho kỳ này.")
+        chosen = st.session_state.get("manual_sku")
+        if (
+            st.session_state.get("rank_period") != horizon
+            or st.session_state.get("forecast_product") not in ranked.index
+        ):
+            st.session_state.forecast_product = (
+                chosen if chosen in ranked.index else ranked.index[0]
+            )
+            st.session_state.rank_period = horizon
+
+        def remember():
+            st.session_state.manual_sku = st.session_state.forecast_product
+
+        pid = left.selectbox(
+            "SKU thực nghiệm",
+            ranked.index.tolist(),
+            key="forecast_product",
+            on_change=remember,
+            format_func=lambda x: f"{x} · {names.get(x,x)} · Dự báo {ranked.at[x,'total']:,.1f} đơn vị",
+        )
+    model = ranked.at[pid, "model"]
+    score = ranked.at[pid, "WAPE"]
+    if pd.isna(score):
+        st.warning(
+            f"Thiếu WAPE xác thực hợp lệ. Dùng {model} dự phòng vì có đủ chuỗi ngày."
+        )
+    else:
+        st.caption(
+            f"Hệ thống tự động lựa chọn {model} dựa trên sai số WAPE thấp nhất trên tập xác thực trong các chuỗi đủ {horizon} ngày ({score:.2f}%)."
+        )
+    frame = frame[frame.product_id.eq(pid) & frame.model.isin(METHODS)].copy()
+    frame["date"] = pd.to_datetime(frame.date, errors="coerce").dt.strftime("%Y-%m-%d")
+    frame["forecast"] = pd.to_numeric(frame.forecast, errors="coerce")
+    frame = frame[frame.date.ge(str(first.date()))].sort_values("date")
+    pred = frame[frame.model.eq(model)].head(horizon)
     history = ctx.history(
         "SELECT substr(date,1,10) date,SUM(gross_sales) actual FROM sales WHERE product_id=? GROUP BY substr(date,1,10) ORDER BY date",
         (pid,),
@@ -72,28 +112,45 @@ def forecasts(ctx):
     st.caption(
         f"{pid} · {names.get(pid,pid)} · Bán bình quân 28 ngày cuối {history.actual.tail(28).mean():.2f} đơn vị/ngày · Tồn đã biết {stock if known else '—'} tại {known}/{total} kho"
     )
-    totals = []
-    for method, series in frame[frame.product_id.eq(pid)].groupby("model"):
-        values = series.sort_values("date").forecast
-        totals.append(
-            {
-                "Phương pháp": method,
-                **{
-                    f"{n} ngày": values.head(n).sum() if len(values) >= n else None
-                    for n in (7, 14, 30)
-                },
-            }
-        )
-    show(pd.DataFrame(totals), "Tổng dự báo lịch sử toàn hệ thống")
-    scores = ctx.history(
-        "SELECT model,WAPE FROM metrics WHERE split='validation' AND horizon=? AND WAPE IS NOT NULL ORDER BY WAPE,model",
-        (horizon,),
+    previous = history.actual.tail(horizon).sum()
+    comment = change_text("Dự báo", pred.forecast.sum(), previous)
+    if comment:
+        st.caption(f"{comment} so với {horizon} ngày bán ngay trước mốc dự báo.")
+    if pred.forecast.eq(0).all():
+        st.info("Toàn bộ kỳ dự báo bằng 0. Chưa thể kết luận nhu cầu thực bằng 0.")
+    plot = pd.concat([history, pred[["date", "forecast"]]], ignore_index=True).rename(
+        columns={"actual": "Đã bán", "forecast": "Dự báo"}
     )
-    if not scores.empty:
-        best = scores.iloc[0]
-        st.caption(
-            f"Đang xem {model}. Với {horizon} ngày, {best.model} có WAPE thấp nhất trên tập xác thực gốc ({best.WAPE:.2f}%). Số liệu gộp không dùng để đặt hàng cho từng kho."
+    figure = px.line(
+        plot,
+        x="date",
+        y=["Đã bán", "Dự báo"],
+        color_discrete_sequence=["#2563EB", "#D97706"],
+        labels={"date": "Ngày", "value": "Đơn vị mỗi ngày", "variable": "Chuỗi"},
+    )
+    figure.update_traces(
+        hovertemplate="%{x|%d/%m/%Y} · %{y:.2f} đơn vị<extra>%{fullData.name}</extra>"
+    )
+    if plot[["Đã bán", "Dự báo"]].min().min() >= 0:
+        figure.update_yaxes(
+            range=[0, max(1, 1.1 * plot[["Đã bán", "Dự báo"]].max().max())]
         )
+    chart(figure, "Lượng bán quan sát và dự báo theo ngày")
+    totals = []
+    for method in METHODS:
+        valid = frame[frame.model.eq(method)]
+        row = {"Phương pháp": method}
+        for n in (7, 14, 30):
+            dates = pd.date_range(first, periods=n).strftime("%Y-%m-%d").tolist()
+            part = valid[valid.date.isin(dates)]
+            row[f"{n} ngày"] = (
+                part.forecast.sum()
+                if part.date.tolist() == dates
+                and part.forecast.between(0, float("inf"), inclusive="left").all()
+                else None
+            )
+        totals.append(row)
+    show(pd.DataFrame(totals), "Tổng dự báo lịch sử toàn hệ thống")
     if known and known == total:
         gap = max(0, pred.forecast.sum() - stock)
         st.info(
@@ -104,11 +161,31 @@ def forecasts(ctx):
             .sort_values("date")
             .forecast.to_numpy()
         )
-        if len(daily) >= 14:
+        supplier = ctx.con.execute(
+            """SELECT lead_days FROM products p JOIN suppliers s ON p.supplier=s.name
+            WHERE p.product_id=? AND s.active=1""",
+            (pid,),
+        ).fetchone()
+        lead = int(supplier[0]) if supplier else None
+        protect = lead + 7 if lead else None
+        if (
+            protect
+            and len(daily) >= protect
+            and frame[frame.model.eq(model)].date.head(protect).tolist()
+            == pd.date_range(first, periods=protect).strftime("%Y-%m-%d").tolist()
+            and pd.Series(daily[:protect])
+            .between(0, float("inf"), inclusive="left")
+            .all()
+        ):
+            daily = daily[:protect]
             import math
 
             r = recommendation(
-                stock, daily, safety=math.ceil(sum(daily[:14]) * 0.25), periodic=True
+                stock,
+                daily,
+                lead=lead,
+                safety=math.ceil(sum(daily) * 0.25),
+                periodic=True,
             )
             day = r["stockout_day"]
             shortage = (
@@ -117,27 +194,22 @@ def forecasts(ctx):
                 else "Chưa thiếu trong kỳ"
             )
             st.caption(
-                f"Rủi ro {r['risk']} · Tồn demo {stock} · đủ {r['coverage_days']} ngày trong chuỗi · thiếu từ {shortage} · đề xuất {r['order']} đơn vị. Giả định giao 7 ngày, kiểm tra 7 ngày, đệm 25%, dùng chuỗi đầy đủ."
+                f"Rủi ro {r['risk']} · Tồn demo {stock} · đủ {r['coverage_days']} ngày trong chuỗi · thiếu từ {shortage} · đề xuất {r['order']} đơn vị. Giao {lead} ngày, kiểm tra 7 ngày, đệm 25%. ROP {r['rop']}, mục tiêu {r['target']}."
             )
+        else:
+            st.caption("Thiếu cấu hình giao hàng hoặc chuỗi dự báo cho toàn kỳ bảo vệ.")
     else:
         st.caption(
             f"Biết tồn ở {known}/{total} kho có ghi nhận. Chưa đủ số liệu tính ngày thiếu toàn hệ thống."
         )
-    plot = pd.concat([history, pred[["date", "forecast"]]], ignore_index=True)
-    chart(
-        px.line(
-            plot,
-            x="date",
-            y=["actual", "forecast"],
-            labels={"date": "Ngày", "value": "Lượng bán/ngày", "variable": "Chuỗi"},
-        ),
-        "Lượng bán quan sát và dự báo gốc theo ngày",
-    )
     download(pred, "du_bao_lich_su")
     return pid, model, horizon
 
 
 def evaluation(ctx, pid, model, horizon):
+    model = st.selectbox(
+        "Phương pháp xem lại", METHODS, index=METHODS.index(model), key="forecast_model"
+    )
     with st.expander("Phân tích nâng cao", key="forecast_advanced"):
         version = st.selectbox(
             "Bộ kết quả",
@@ -157,6 +229,12 @@ def evaluation(ctx, pid, model, horizon):
         st.info("Chưa chạy src.experiments.")
         return
     met = pd.read_csv(path) if new else ctx.history("SELECT * FROM metrics")
+    validation = met[met.strategy.eq("recursive")] if "strategy" in met else met
+    scores = validation_scores(validation, horizon)
+    if not scores.empty:
+        st.caption(
+            f"{scores.idxmin()} có WAPE xác thực thấp nhất trong các phương pháp đệ quy ở kỳ {horizon} ngày ({scores.min():.2f}%)."
+        )
     split = st.radio(
         "Tập đánh giá", ["validation", "test"], horizontal=True, key="forecast_split"
     )
@@ -233,7 +311,7 @@ def evaluation(ctx, pid, model, horizon):
                 "Tổng lượng bán thực tế và dự báo tại các mốc đánh giá lịch sử",
             )
         st.caption(
-            "Bias = trung bình (dự báo − thực tế), dương là dự báo cao. Moving Average vẫn được chọn bằng WAPE Validation; không giả định ML luôn tốt hơn."
+            "Bias = trung bình (dự báo − thực tế), dương là dự báo cao. Lựa chọn tự động chỉ dùng tập xác thực gốc."
         )
 
 
@@ -252,7 +330,8 @@ def alerts(ctx):
     if suppliers.empty:
         st.info("Chưa có nhà cung cấp để thiết lập Lead Time.")
         return
-    with st.container(border=True, key="ui_card_alert_filters"):
+    settings = st.session_state.setdefault("scenario_by_supplier", {})
+    with st.expander("Cấu hình nâng cao", key="ui_card_alert_filters"):
         supplier = st.selectbox(
             "Nhà cung cấp (Lead Time giả định)",
             suppliers.name.tolist(),
@@ -260,20 +339,26 @@ def alerts(ctx):
         )
         suggested = int(suppliers.set_index("name").loc[supplier, "lead_days"])
         st.caption(f"Lead Time quản lý: {suggested} ngày (giả định).")
+        defaults = settings.get((supplier, suggested), (suggested, 7, 25))
         lead_col, review_col, buffer_col = st.columns(3)
         lead = lead_col.slider(
             "Lead Time kịch bản (ngày)",
             1,
             365,
-            suggested,
+            defaults[0],
             key=f"alert_lead_{supplier}_{suggested}",
         )
         review = review_col.slider(
-            "Chu kỳ kiểm tra (ngày)", 1, 30, 7, key="alert_review"
+            "Chu kỳ kiểm tra (ngày)", 1, 30, defaults[1], key=f"alert_review_{supplier}"
         )
         buffer = buffer_col.slider(
-            "Tồn an toàn (% nhu cầu bảo vệ)", 0, 100, 25, key="alert_buffer"
+            "Tồn an toàn (% nhu cầu bảo vệ)",
+            0,
+            100,
+            defaults[2],
+            key=f"alert_buffer_{supplier}",
         )
+    settings[supplier, suggested] = (lead, review, buffer)
     if lead + review > 30:
         st.warning("Lead Time + review vượt dự báo 30 ngày; không tự suy diễn đề xuất.")
     frame = alert_view(ctx.con, ctx.user, ctx.store, lead, review, buffer / 100)
@@ -298,7 +383,7 @@ def alerts(ctx):
     if state != "Tất cả":
         frame = frame[frame.status.eq(state)]
     st.info(
-        "Toàn hệ thống: ML/baseline được đánh giá trên nhóm SKU gộp, mặc định MA chọn bằng Validation; ngoài phạm vi phải ghi thiếu dự báo."
+        "Toàn hệ thống: ML/baseline được đánh giá trên nhóm SKU gộp, chọn theo Validation gốc cho chuỗi 30 ngày; ngoài phạm vi phải ghi thiếu dự báo."
         if ctx.store is None
         else "Cửa hàng: Moving Average 28 ngày, chỉ trên SKU từng ghi nhận tại cửa hàng. Không có bán 28 ngày khác với không có lịch sử bán."
     )
@@ -312,7 +397,7 @@ def alerts(ctx):
         frame,
         "Cảnh báo đầy đủ: tồn 0, chưa biết, thiếu dự báo, chậm bán và ngừng kinh doanh",
     )
-    download(frame, "de_xuat_nhap")
+    download(frame, "de_xuat_nhap", ctx.store)
     st.caption(
         "Giả định kiểm tra tại mốc dữ liệu. Đặt ngay phần thiếu đến mức mục tiêu, ROP chỉ để tham khảo. SKU ngừng kinh doanh không đặt; ô trống nghĩa là chưa đủ dữ liệu. Khoảng bù mục tiêu chưa phải đơn đặt hàng. Mọi số ngày đều tính từ mốc lịch sử, không phải hôm nay."
     )

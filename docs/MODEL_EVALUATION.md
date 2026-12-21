@@ -15,3 +15,10 @@ review21 thêm lag 2/3/21, cực đại 7, xu hướng hai tuần, cuối tuần
 Với e = dự báo trừ thực tế, MAE là trung bình |e|, RMSE là căn trung bình e², Bias là trung bình e, WAPE = 100 × tổng |e| / tổng bán (trống nếu tổng bằng 0). Mỗi quan sát là tổng SKU tại một mốc. Chuỗi thưa khiến dự báo dương nhỏ lặp lại tạo sai số lớn trên tổng bán thấp. Bias Test 7 ngày review21 của RF +1,56, LightGBM +1,64 và MA +0,42 cho thấy dự báo dư. PROD-100803 và PROD-100804 có MAE MA 23,13 và 12,53 với Bias +7,91 và +4,44. Sai số tuyệt đối cao nhưng WAPE chỉ 67,48 và 35,09% do sản lượng lớn.
 
 Tra metrics.csv, timings.csv, feature_importance.csv, validation_selection.csv và backtest.csv trong mỗi thư mục mới. So sánh importance trong từng mô hình. Xem results/figures/review21/sku_errors.csv để biết số mốc và lỗi theo SKU.
+
+
+## Quy tắc lựa chọn trên ứng dụng
+
+Đọc forecast và metrics từ cùng bản lịch sử SQLite. Với mỗi SKU, kỳ H bắt đầu ngay sau ngày bán cuối của dataset. Mỗi phương pháp phải có đúng H ngày liên tiếp, không lặp, số dự báo hữu hạn và không âm. Chỉ dùng WAPE hữu hạn không âm, duy nhất cho phương pháp trên validation cùng kỳ. Ưu tiên WAPE nhỏ nhất. Khi bằng nhau hoặc thiếu toàn bộ điểm hợp lệ, thứ tự dự phòng là Moving Average, Random Forest, LightGBM trong số các chuỗi đủ ngày. Nếu dùng dự phòng thì giao diện giải thích. Không có chuỗi đủ ngày thì không tính tổng.
+
+WAPE là chỉ số toàn nhóm, không phải sai số riêng SKU. Khác biệt lựa chọn giữa SKU chỉ xuất hiện nếu độ đầy đủ chuỗi khác nhau. Không lấy Test, kết quả Direct hoặc chỉ số từ bộ nâng cấp để chọn chuỗi ngày gốc. Thứ tự tổng dự báo chỉ dùng cho danh sách sau chọn mô hình.

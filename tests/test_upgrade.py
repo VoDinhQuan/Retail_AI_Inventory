@@ -428,3 +428,33 @@ def test_low_after_small_receipt(upgraded):
     approve(upgraded, "manager", create(upgraded, "manager", "IN", "P", "S2", 2))
     row = live_stock(upgraded, "manager", "S2").iloc[0]
     assert row.status == "Sắp hết hàng" and row.order == 16
+
+
+def test_recheck_transfer_target(upgraded):
+    from src.operations import set_limits
+
+    c = upgraded
+    set_limits(c, "manager", "P", "STR-1006", 1, 4)
+    set_limits(c, "manager", "P", "S2", 2, 8)
+    mid = create(
+        c, "manager", "TRANSFER", "P", "STR-1006", 6, "S2", suggestion=(2, 2, 8)
+    )
+    set_limits(c, "manager", "P", "STR-1006", 1, 8)
+    with pytest.raises(ValueError, match="điều chuyển"):
+        approve(c, "manager", mid)
+    assert (
+        c.execute(
+            "SELECT qty FROM operational_stock WHERE store_id='STR-1006'"
+        ).fetchone()[0]
+        == 10
+    )
+
+
+def test_limit_request_and_duplicate_account(upgraded):
+    from src.operations import set_limits, save_user
+
+    set_limits(upgraded, "manager", "P", "S2", 2, 9)
+    with pytest.raises(ValueError, match="vượt"):
+        create(upgraded, "manager", "IN", "P", "S2", 8, suggestion=(2, 2, 9))
+    with pytest.raises(ValueError, match="đã được sử dụng"):
+        save_user(upgraded, "manager", "STAFF", "temporary", "staff", "S2")

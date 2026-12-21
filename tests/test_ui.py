@@ -264,3 +264,42 @@ def test_smart_dashboard_request(app):
             ).fetchone()[0]
             == 10
         )
+
+
+def test_auto_forecast_choice(app):
+    app.session_state["user"] = "manager"
+    app.run()
+    app.radio(key="navigation").set_value("Dự báo và tối ưu tồn kho").run()
+    assert not app.exception
+    sku = app.selectbox(key="forecast_product")
+    assert app.selectbox(key="forecast_horizon").value == 7
+    assert sku.value == sku.options[0].split(" · ")[0]
+    other = sku.options[-1].split(" · ")[0]
+    sku.set_value(other).run()
+    app.selectbox(key="forecast_horizon").set_value(14).run()
+    assert not app.exception and app.selectbox(key="forecast_product").value == other
+    app.run()
+    assert app.selectbox(key="forecast_product").value == other
+
+
+def test_dashboard_dates_and_link(app):
+    import os
+    import sqlite3
+    from datetime import date, timedelta
+
+    app.session_state["user"] = "staff"
+    app.run()
+    with sqlite3.connect(
+        os.path.join(os.path.dirname(os.environ["RETAIL_DB"]), "retail.db")
+    ) as con:
+        last = date.fromisoformat(
+            con.execute("SELECT date(max(date)) FROM sales").fetchone()[0]
+        )
+    assert app.date_input(key="sales_start").value == last - timedelta(days=29)
+    assert app.date_input(key="sales_end").value == last
+    app.button(key="goto_Hết hàng").click().run()
+    assert (
+        not app.exception
+        and app.selectbox(key="products_stock_state").value == "Hết hàng"
+    )
+    assert app.dataframe[0].value["Số lượng tồn"].eq(0).all()

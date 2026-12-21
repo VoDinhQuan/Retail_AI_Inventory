@@ -111,13 +111,25 @@ def alert_view(
         recent = pairs[pairs.recent_units.gt(0)].copy()
         recent["known"] = recent.qty.notna()
         coverage = recent.groupby("product_id").known.mean()
-        predictions = pd.read_sql_query(
-            "SELECT product_id,date,forecast FROM historical.forecast WHERE model='Moving Average' ORDER BY date",
-            con,
+        from src.automation import rank_forecasts
+
+        forecasts = pd.read_sql_query(
+            "SELECT * FROM historical.forecast ORDER BY date", con
         )
-        paths = {
-            pid: g.forecast.to_numpy() for pid, g in predictions.groupby("product_id")
-        }
+        metrics = pd.read_sql_query(
+            "SELECT * FROM historical.metrics WHERE split='validation'", con
+        )
+        last = con.execute("SELECT date(max(date)) FROM historical.sales").fetchone()[0]
+        paths = {}
+        if last and not forecasts.empty:
+            first = pd.Timestamp(last) + pd.Timedelta(days=1)
+            ranked = rank_forecasts(forecasts, metrics, 30, first, {})
+            for (pid, method), g in forecasts.groupby(["product_id", "model"]):
+                if pid in ranked.index and ranked.at[pid, "model"] == method:
+                    dates = pd.to_datetime(g.date, errors="coerce")
+                    paths[pid] = g.loc[
+                        dates.isin(pd.date_range(first, periods=30)), "forecast"
+                    ].to_numpy(float)
     else:
         frame = pairs
         coverage = pd.Series(dtype=float)
@@ -284,6 +296,30 @@ def live_stock(con, user, store=None, pid=None):
     )
     frame["excess_units"] = (frame.stock - frame.target - frame.reserved).clip(lower=0)
     frame["processing"] = np.where(frame.pending_qty.gt(0), "Đang chờ nhập hàng", "")
+    frame["priority"] = np.select(
+        [empty, low, frame.pending_qty.gt(0), frame.excess_units.gt(0), ~known],
+        [0, 1, 2, 3, 4],
+        default=5,
+    )
+    frame["action"] = np.select(
+        [
+            frame.stock.isna(),
+            frame.pending_qty.gt(0),
+            frame.order.gt(0),
+            frame.target.isna(),
+            frame.excess_units.gt(0),
+        ],
+        [
+            "Cần kiểm kê",
+            "Theo dõi phiếu chờ",
+            "Cần bổ sung hàng",
+            "Xác nhận ngưỡng",
+            "Xem xét điều chuyển",
+        ],
+        default="Theo dõi thêm",
+    )
     return frame.sort_values(
-        ["order", "stock"], ascending=[False, True], na_position="last"
+        ["priority", "order", "stock", "product_id"],
+        ascending=[True, False, True, True],
+        na_position="last",
     )

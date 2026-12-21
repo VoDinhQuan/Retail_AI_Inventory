@@ -1,4 +1,6 @@
 import math
+from datetime import timedelta
+from src.automation import suggested_limits, change_text
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -8,7 +10,7 @@ from src.reporting import inventory_view, business_totals, live_stock
 from src.ui_design import section, metric_row
 
 
-def open_movement(kind, pid, store, qty=0, note="", snapshot=None):
+def open_movement(kind, pid, store, qty=0, note="", snapshot=None, destination=None):
     """Chuyển trang bằng callback. Chỉ ghi phiếu khi người dùng gửi form."""
     state = st.session_state
     state.pop("reset_movement", None)
@@ -20,7 +22,9 @@ def open_movement(kind, pid, store, qty=0, note="", snapshot=None):
     state.move_qty = qty
     state.move_note = note
     state.extra_lines = ""
-    state["linked_draft"] = (kind, pid, store, snapshot)
+    if destination:
+        state.move_destination = destination
+    state["linked_draft"] = (kind, pid, store, snapshot, destination)
 
 
 def open_pending():
@@ -37,7 +41,10 @@ def replenishment(ctx, data, key):
         return
     urgent = data[data.risk.isin(["Cao", "Trung bình"]) | data.pending_qty.gt(0)]
     if not urgent.empty:
-        show(urgent.head(10), "Ưu tiên theo lượng thiếu sau khi trừ đề nghị đang chờ")
+        show(
+            urgent.drop(columns="priority").head(10),
+            "Ưu tiên hết hàng và tồn thấp, đã trừ lượng chờ nhập",
+        )
     label = st.selectbox(
         "Xử lý tại kho",
         [
@@ -76,7 +83,7 @@ def replenishment(ctx, data, key):
     )
     row = by_id.loc[pid]
     if key == "alerts":
-        download(data[data.product_id.eq(pid)], "ton_van_hanh")
+        download(data[data.product_id.eq(pid)], "ton_van_hanh", row.store_id)
     store = row.store_id
     tag = f"{key}_{store}_{pid}"
     st.write(
@@ -97,12 +104,18 @@ def replenishment(ctx, data, key):
     )
     history = ctx.history(
         """WITH period AS (SELECT date(max(date)) last_day FROM historical.sales)
-        SELECT last_day, (SELECT sum(gross_sales) FROM historical.sales
+        SELECT last_day, (SELECT date(min(date)) FROM historical.sales WHERE product_id=? AND store_id=?) first_seen,
+          (SELECT sum(gross_sales) FROM historical.sales
           WHERE product_id=? AND store_id=? AND date>=date(last_day,'-27 days')
           AND date<date(last_day,'+1 day')) units FROM period""",
-        (pid, store),
+        (pid, store, pid, store),
     ).iloc[0]
-    rate = history.units / 28 if pd.notna(history.units) else 0
+    enough = (
+        history.first_seen
+        and (pd.Timestamp(history.last_day) - pd.Timestamp(history.first_seen)).days
+        >= 27
+    )
+    rate = history.units / 28 if enough and pd.notna(history.units) else 0
     if rate > 0:
         days = math.floor(stock / rate)
         if days < 30:
@@ -121,12 +134,27 @@ def replenishment(ctx, data, key):
             "Chưa đủ số bán dương trong 28 ngày cuối để ước tính ngày thiếu tại kho."
         )
     if ctx.manager:
+        supplier = ctx.con.execute(
+            """SELECT s.name,s.lead_days FROM products p JOIN suppliers s ON p.supplier=s.name
+            WHERE p.product_id=? AND s.active=1""",
+            (pid,),
+        ).fetchone()
         with st.expander("Ngưỡng theo SKU và kho"):
+            lead = int(supplier[1]) if supplier else None
+            proposal = suggested_limits(rate, lead)
+            if proposal:
+                st.caption(
+                    f"{supplier[0]} · giao {lead} ngày, kiểm tra 7 ngày, đệm 25% nhu cầu bảo vệ = {proposal[2]} đơn vị. ROP gợi ý {proposal[0]}, mục tiêu {proposal[1]}."
+                )
+            if pd.notna(row.target):
+                st.caption(
+                    "Giữ ngưỡng đã lưu. Chỉ thay đổi khi quản lý bấm Lưu ngưỡng."
+                )
             if pd.isna(row.target):
                 st.caption(
-                    "Giá trị gợi ý từ 7 và 14 ngày bán lịch sử tại kho, làm tròn lên. Chỉ áp dụng khi lưu."
-                    if rate > 0
-                    else "Không có cơ sở dự báo. Nhập hai mức theo chính sách kho."
+                    "Tham khảo lịch sử tại kho, làm tròn lên. Kiểm tra tính phù hợp trước khi lưu."
+                    if proposal
+                    else "Thiếu thời gian giao hoặc lịch sử bán. Nhập hai mức theo chính sách kho."
                 )
             with st.form(tag + "_limits"):
                 low = st.number_input(
@@ -135,7 +163,7 @@ def replenishment(ctx, data, key):
                     value=(
                         int(row.minimum)
                         if pd.notna(row.minimum)
-                        else math.ceil(rate * 7)
+                        else proposal[0] if proposal else None
                     ),
                     key=tag + "_min",
                 )
@@ -145,11 +173,7 @@ def replenishment(ctx, data, key):
                     value=(
                         int(row.target)
                         if pd.notna(row.target)
-                        else (
-                            max(math.ceil(rate * 14), math.ceil(rate * 7) + 1)
-                            if rate
-                            else None
-                        )
+                        else (proposal[1] if proposal else None)
                     ),
                     key=tag + "_max",
                 )
@@ -177,6 +201,7 @@ def replenishment(ctx, data, key):
             f"Tồn trên ngưỡng {snapshot[1]} · mục tiêu {snapshot[2]}. Chưa cần nhập."
         )
         return
+    st.caption("Thời điểm đề nghị: ngay tại kỳ kiểm tra này.")
     reason = f"Tồn {stock} ≤ ngưỡng {snapshot[1]}. Mục tiêu {snapshot[2]} − tồn {stock} = {int(row.order)} đơn vị."
     st.info(reason)
     st.button(
@@ -195,35 +220,38 @@ def replenishment(ctx, data, key):
             donor = donors.iloc[0]
             amount = int(min(row.order, donor.excess_units))
             st.caption(
-                f"{donor.store_id} còn {donor.stock:.0f}, dư {donor.excess_units:.0f}. Có thể chuyển {amount} đến {store}."
+                f"{donor.store_id} dư an toàn {donor.excess_units:.0f}. Chuyển {amount} đến {store} thì nguồn còn {donor.stock-amount:.0f}, kho nhận có {stock+amount}."
             )
-            if st.button(
-                f"Tạo phiếu điều chuyển {amount} đơn vị", key=tag + "_transfer"
-            ):
-                action(
-                    lambda: create(
-                        ctx.con,
-                        ctx.user,
-                        "TRANSFER",
-                        pid,
-                        donor.store_id,
-                        amount,
-                        store,
-                        reason,
-                        suggestion=snapshot,
-                        interactive=True,
-                    )
-                )
+            st.button(
+                f"Tạo phiếu điều chuyển {amount} đơn vị",
+                key=tag + "_transfer",
+                on_click=open_movement,
+                args=("TRANSFER", pid, donor.store_id, amount, reason, snapshot, store),
+            )
+
+
+def open_stock_filter(status):
+    st.session_state.navigation = "Sản phẩm và tồn kho"
+    st.session_state.products_stock_state = status
+    st.session_state.products_search = ""
+    for key in ("products_division", "products_category", "products_active"):
+        st.session_state[key] = "Tất cả"
 
 
 def overview(ctx):
+    bounds = ctx.history(
+        "SELECT date(min(date)) lo,date(max(date)) hi FROM historical.sales"
+    ).iloc[0]
+    latest = pd.Timestamp(bounds.hi).date() if bounds.hi else None
+    earliest = pd.Timestamp(bounds.lo).date() if bounds.lo else None
+    default_start = max(earliest, latest - timedelta(days=29)) if latest else None
     with st.expander("Kỳ bán hàng lịch sử"):
         left, right = st.columns(2)
         start = left.date_input(
-            "Từ ngày bán", None, format="DD/MM/YYYY", key="sales_start"
+            "Từ ngày bán", default_start, format="DD/MM/YYYY", key="sales_start"
         )
         end = right.date_input(
-            "Đến ngày bán", None, format="DD/MM/YYYY", key="sales_end"
+            "Đến ngày bán", latest, format="DD/MM/YYYY", key="sales_end"
         )
         st.caption(
             "Kỳ này chỉ lọc doanh thu, lượng bán và phân tích bán hàng. Tồn và phiếu chờ luôn theo hiện tại."
@@ -240,6 +268,31 @@ def overview(ctx):
 
     with st.spinner("Đang tải chỉ số trong phạm vi đã chọn…"):
         total = business_totals(ctx.con, ctx.user, ctx.store, start, end)
+        comments = []
+        if start and end and latest and end <= latest:
+            prior = start - timedelta(days=(end - start).days + 1)
+            if prior >= earliest:
+                coverage = ctx.history(
+                    "SELECT date(min(date)) lo,date(max(date)) hi FROM historical.sales"
+                    + ctx.scope,
+                    ctx.args,
+                ).iloc[0]
+                if (
+                    coverage.lo
+                    and coverage.lo <= str(prior)
+                    and coverage.hi >= str(end)
+                ):
+                    previous = business_totals(
+                        ctx.con, ctx.user, ctx.store, prior, start - timedelta(days=1)
+                    )
+                    comments = [
+                        change_text(label, total[k], previous[k])
+                        for k, label in [
+                            ("revenue", "Doanh thu"),
+                            ("gross_sales", "Lượng bán"),
+                        ]
+                    ]
+                    comments = [t for t in comments if t]
         inventory = inventory_view(ctx.con, ctx.user, ctx.store)
         alerts = live_stock(ctx.con, ctx.user, ctx.store)
     summary, report = st.tabs(["Chỉ số chính", "Báo cáo kinh doanh"])
@@ -265,15 +318,36 @@ def overview(ctx):
         st.info(
             f"{inventory.loc[inventory.qty.isna(), 'product_id'].nunique():,} SKU có kho chưa biết tồn. {alerts.risk.eq('Chưa đánh giá').sum():,} cặp SKU–kho thiếu ngưỡng hoặc tồn để đánh giá."
         )
+        grouped = ctx.con.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='movement_groups'"
+        ).fetchone()
+        identifier = "COALESCE(g.document_id,m.id)" if grouped else "m.id"
+        join = " LEFT JOIN movement_groups g ON g.line_id=m.id" if grouped else ""
         pending = ctx.query(
-            "SELECT id,kind,product_id,qty,store_id FROM movements WHERE status='pending'"
-            + (" AND (store_id=? OR destination=?)" if ctx.store else ""),
+            f"SELECT {identifier} document_id,m.kind,m.product_id,m.qty,m.store_id,m.destination FROM movements m"
+            + join
+            + " WHERE m.status='pending'"
+            + (" AND (m.store_id=? OR m.destination=?)" if ctx.store else ""),
             (ctx.store, ctx.store) if ctx.store else (),
         )
+        if comments:
+            st.caption(
+                " · ".join(comments) + f" so với kỳ trước ({(end-start).days+1} ngày)."
+            )
         excess = alerts.get("excess_units", pd.Series(dtype=float)).gt(0).sum()
         st.caption(
-            f"{alerts.status.eq('Hết hàng').sum()} hết hàng · {alerts.status.eq('Sắp hết hàng').sum()} sắp hết · {excess} dư sau giữ chỗ · {len(pending)} dòng chờ duyệt"
+            f"{alerts.status.eq('Hết hàng').sum()} hết hàng · {alerts.status.eq('Sắp hết hàng').sum()} sắp hết · {excess} dư sau giữ chỗ · {alerts.order.gt(0).sum()} cần bổ sung · {pending.document_id.nunique()} phiếu chờ duyệt"
         )
+        buttons = st.columns(4)
+        for button, status in zip(buttons, ["Hết hàng", "Sắp hết hàng", "Tồn dư"]):
+            button.button(
+                status,
+                on_click=open_stock_filter,
+                args=(status,),
+                key="goto_" + status,
+                width="stretch",
+            )
+        buttons[3].button("Phiếu chờ", on_click=open_pending, width="stretch")
         with st.expander("Ưu tiên nhập và phiếu chờ duyệt"):
             replenishment(ctx, alerts, "home")
             show(pending, "Dòng chờ duyệt")
@@ -292,7 +366,7 @@ def overview(ctx):
                 return
             chart(
                 px.bar(sales.nlargest(10, "units"), x="product_id", y="units"),
-                "Top 10 theo lượng bán",
+                "Top 10 theo lượng bán giảm dần",
             )
             positive = sales[sales.revenue.gt(0)].copy()
             if not positive.empty:
@@ -377,6 +451,9 @@ def products(ctx):
                 [
                     "product_id",
                     "store_id",
+                    "priority",
+                    "action",
+                    "processing",
                     "minimum",
                     "target",
                     "status",
@@ -390,7 +467,9 @@ def products(ctx):
             validate="one_to_one",
         )
         display = display.sort_values(
-            ["order", "qty"], ascending=[False, True], na_position="last"
+            ["priority", "order", "qty"],
+            ascending=[True, False, True],
+            na_position="last",
         )
         pairs = display[display.store_id.notna()]
         metric_row(
@@ -458,6 +537,10 @@ def products(ctx):
                 ]
             if active != "Tất cả":
                 display = display[display.active.eq(int(active == "Đang kinh doanh"))]
+            display["action"] = display.action.mask(
+                display.slow_moving.eq(True) & display.status.eq("An toàn"),
+                "Tạm hạn chế nhập",
+            )
             counts, export = st.columns([4, 1], vertical_alignment="center")
             counts.caption(
                 f"{display.product_id.nunique():,} SKU phù hợp · {len(display):,} dòng tồn kho"
@@ -473,6 +556,8 @@ def products(ctx):
                 "status",
                 "minimum",
                 "target",
+                "action",
+                "processing",
                 "pending_qty",
                 "reserved",
                 "order",
@@ -480,7 +565,7 @@ def products(ctx):
                 "supplier",
             ]
             with export:
-                download(display[columns], "san_pham_ton_kho")
+                download(display[columns], "san_pham_ton_kho", ctx.store)
         show(display[columns], "Tồn ghi nhận và ngưỡng theo kho · ô trống là chưa biết")
         if display.empty:
             st.info("Không có sản phẩm phù hợp bộ lọc.")
@@ -509,6 +594,29 @@ def products(ctx):
             if stores:
                 store = st.selectbox("Kho giao dịch", stores, key="detail_store")
                 pair = rows[rows.store_id.eq(store)]
+                item = rows.iloc[0]
+                st.write(
+                    f"**{pid} · {item.description}** · {item.category} · {item.brand} · {item.unit} · {item.supplier}"
+                )
+                if not pair.empty:
+                    item = pair.iloc[0]
+                    available = (
+                        max(0, item.qty - item.reserved)
+                        if pd.notna(item.qty) and pd.notna(item.reserved)
+                        else "—"
+                    )
+                    avg = (
+                        f"{item.recent_units/28:.2f}"
+                        if item.has_sales
+                        else "chưa đủ dữ liệu"
+                    )
+                    st.caption(
+                        f"{store} · Tồn {item.qty if pd.notna(item.qty) else '—'} · Khả dụng {available} · Bán bình quân 28 ngày cuối {avg} · {item.status}"
+                    )
+                    if item.slow_moving:
+                        st.caption(
+                            f"{int(item.days_since_sale)} ngày chưa bán tại mốc lịch sử. Xem xét hạn chế nhập thêm."
+                        )
                 history = ctx.query(
                     """SELECT id,kind,qty,status,store_id,destination,created_by,created_at,approved_by,approved_at
                     FROM movements WHERE product_id=? AND (store_id=? OR destination=?) ORDER BY id DESC""",
@@ -657,12 +765,46 @@ def movement_form(ctx):
     pid = product_col.selectbox(
         "SKU", ids, format_func=lambda x: f"{x} · {names[x]}", key="move_product"
     )
+    context = (kind, pid, source)
+    draft = st.session_state.get("linked_draft")
+    current = live_stock(ctx.con, ctx.user, source, pid)
+    supplier = ctx.con.execute(
+        """SELECT s.name,s.lead_days FROM products p JOIN suppliers s ON p.supplier=s.name
+          WHERE p.product_id=? AND s.active=1""",
+        (pid,),
+    ).fetchone()
+    if supplier and kind == "IN":
+        st.caption(
+            f"Nhà cung cấp {supplier[0]} · Giao dự kiến {supplier[1]} ngày theo cấu hình"
+        )
+    preset = 0
+    if kind == "IN" and not current.empty:
+        line = current.iloc[0]
+        if pd.notna(line.target):
+            st.caption(
+                f"Mục tiêu {line.target:.0f} · Chờ nhập {line.pending_qty} · Còn cần {line.order:.0f} đơn vị"
+                if pd.notna(line.order)
+                else "Cần kiểm kê trước khi nhập."
+            )
+        elif line.pending_qty:
+            st.caption(f"Đã đề nghị {line.pending_qty} đơn vị.")
+        if pd.notna(line.order) and not line.pending_qty:
+            preset = int(line.order)
+    if st.session_state.get("movement_context") != context:
+        if not draft or draft[:3] != context:
+            if st.session_state.get("move_qty", 0) == st.session_state.get(
+                "previous_qty", 0
+            ):
+                st.session_state.move_qty = preset
+            st.session_state.move_note = ""
+        st.session_state.movement_context = context
     qty = quantity_col.number_input(
         "Số đếm thực tế" if kind == "COUNT" else "Số lượng",
         min_value=0,
         step=1,
         key="move_qty",
     )
+    st.session_state.previous_qty = qty
     dest = (
         st.selectbox(
             "Kho nhận", [x for x in stores if x != source], key="move_destination"
@@ -674,21 +816,28 @@ def movement_form(ctx):
         st.info("Cần thêm kho nhận khác kho nguồn.")
         return
     draft = st.session_state.get("linked_draft")
-    if draft and draft[:3] != (kind, pid, source):
+    if draft and (draft[:3] != (kind, pid, source) or draft[4] != dest):
         st.session_state.pop("linked_draft")
         st.session_state.move_note = ""
         draft = None
     snapshot = draft[3] if draft else None
     if snapshot:
         st.info(
-            f"Đề xuất tại {source} · {pid} · {names[pid]}. Kiểm tra số lượng và lý do trước khi gửi duyệt."
+            f"Đề xuất tại {dest or source} · {pid} · {names[pid]}. Kiểm tra số lượng và lý do trước khi gửi duyệt."
         )
     blocked = False
+    if kind == "IN" and not current.empty and current.pending_qty.iloc[0] > 0:
+        st.warning("Kho đã có phiếu chờ nhập. Hãy kiểm tra phiếu hiện có.")
+        blocked = True
     for warehouse in ([source, dest] if kind == "TRANSFER" else [source]):
-        pair = live_stock(ctx.con, ctx.user, warehouse, pid)
+        pair = (
+            current
+            if warehouse == source
+            else live_stock(ctx.con, ctx.user, warehouse, pid)
+        )
         if pair.empty or pd.isna(pair.stock.iloc[0]):
             st.info(f"{warehouse} chưa biết tồn, cần kiểm kê.")
-            blocked = kind != "COUNT"
+            blocked = blocked or kind != "COUNT"
             continue
         before = int(pair.stock.iloc[0])
         if warehouse == source and kind in ("OUT", "TRANSFER"):
@@ -714,6 +863,20 @@ def movement_form(ctx):
             blocked = True
         elif after < before and (after == 0 or after <= pair.minimum.iloc[0]):
             st.warning("Sau giao dịch sẽ hết hàng hoặc chạm ngưỡng tối thiểu.")
+            if pd.notna(pair.target.iloc[0]):
+                need = max(
+                    0, int(pair.target.iloc[0]) - after - int(pair.pending_qty.iloc[0])
+                )
+                st.caption(
+                    f"Sau khi duyệt cần bổ sung {need} đơn vị, đã trừ lượng chờ nhập."
+                )
+        if kind == "COUNT" and after != before:
+            hint = f"Kiểm kê {pid}: hệ thống {before}, thực đếm {after}, chênh lệch {after-before:+d}."
+            if not st.session_state.get("move_note") or st.session_state.get(
+                "move_note"
+            ) == st.session_state.get("count_hint"):
+                st.session_state.move_note = hint
+            st.session_state.count_hint = hint
     with st.form("movement_form"):
         extra = ""
         if snapshot is None:
@@ -818,7 +981,7 @@ def movement_history(ctx):
             reason = st.text_input("Lý do từ chối", key=f"reject_{mid}")
             if b.button("Xác nhận từ chối phiếu", key="reject_submit"):
                 action(lambda: reject(ctx.con, ctx.user, int(mid), reason))
-    download(frame, "phieu_kho")
+    download(frame, "phieu_kho", ctx.store)
 
 
 def business_report(ctx, where, args):
@@ -834,7 +997,7 @@ def business_report(ctx, where, args):
     )
     st.subheader("Doanh thu và lượng bán lịch sử")
     show(frame)
-    download(frame, "bao_cao_ban_hang")
+    download(frame, "bao_cao_ban_hang", ctx.store, args[:2])
 
 
 def stock_reports(ctx):
@@ -861,7 +1024,7 @@ def stock_reports(ctx):
     show(report, "Đối soát tồn đầu, nhập, xuất, kiểm kê và tồn cuối")
     if report.reconciliation_difference.dropna().ne(0).any():
         st.error("Có chênh lệch đối soát; cần kiểm tra sổ kho.")
-    download(report, "nhap_xuat_ton")
+    download(report, "nhap_xuat_ton", ctx.store, (start, end))
     sql = "SELECT l.*,m.kind,m.created_by,m.approved_by FROM stock_ledger l JOIN movements m ON m.id=l.movement_id"
     ledger = ctx.query(
         sql + (" WHERE l.store_id=?" if ctx.store else "") + " ORDER BY l.id DESC",
@@ -872,4 +1035,4 @@ def stock_reports(ctx):
     if end:
         ledger = ledger[ledger.created_at.str[:10] <= str(end)]
     show(ledger, "Sổ biến động nhập, xuất và kiểm kê demo")
-    download(ledger, "so_bien_dong")
+    download(ledger, "so_bien_dong", ctx.store, (start, end))
