@@ -31,9 +31,7 @@ def forecasts(ctx):
     metrics = ctx.history(
         "SELECT model,split,horizon,WAPE FROM historical.metrics WHERE split='validation'"
     )
-    st.info(
-        f"Dự báo lịch sử toàn hệ thống từ {first.date()} · Lượng bán đại diện nhu cầu, không áp dụng trực tiếp cho từng kho."
-    )
+    st.caption("Lượng bán toàn hệ thống đại diện cho nhu cầu. Xem đề xuất nhập từng kho ở thẻ Cảnh báo.")
     with st.container(border=True, key="ui_card_forecast_filters"):
         left, right = st.columns([3, 1])
         horizon = right.selectbox(
@@ -97,9 +95,12 @@ def forecasts(ctx):
         .reset_index()
         .tail(60)
     )
-    st.metric(
-        f"Tổng dự báo gốc từ {first.date()}", f"{pred.forecast.sum():.1f}", border=True
-    )
+    for col, label, value in zip(
+        st.columns(3),
+        (f"Dự báo {horizon} ngày", f"Đã bán {horizon} ngày trước", "Dự báo mỗi ngày"),
+        (pred.forecast.sum(), history.actual.tail(horizon).sum(), pred.forecast.mean()),
+    ):
+        col.metric(label, f"{value:,.1f}", border=True)
     from src.policy import recommendation
 
     stock, known, total = ctx.con.execute(
@@ -135,7 +136,11 @@ def forecasts(ctx):
         figure.update_yaxes(
             range=[0, max(1, 1.1 * plot[["Đã bán", "Dự báo"]].max().max())]
         )
-    chart(figure, "Lượng bán quan sát và dự báo theo ngày")
+    figure.update_traces(selector={"name": "Dự báo"}, line_color="#087F73", line_dash="dash")
+    figure.update_xaxes(type="date", tickformat="%d/%m")
+    figure.add_vrect(x0=str(first.date()), x1=pred.date.iloc[-1],
+                     fillcolor="#0D9488", opacity=0.09, line_width=0, layer="below")
+    chart(figure, f"Lượng bán và dự báo từ {first.strftime('%d/%m/%Y')}")
     totals = []
     for method in METHODS:
         valid = frame[frame.model.eq(method)]
@@ -150,7 +155,8 @@ def forecasts(ctx):
                 else None
             )
         totals.append(row)
-    show(pd.DataFrame(totals), "Tổng dự báo lịch sử toàn hệ thống")
+    with st.expander("So sánh các phương pháp dự báo"):
+        show(pd.DataFrame(totals), "Tổng dự báo lịch sử toàn hệ thống")
     if known and known == total:
         gap = max(0, pred.forecast.sum() - stock)
         st.info(
