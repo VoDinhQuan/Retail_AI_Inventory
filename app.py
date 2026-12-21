@@ -1,6 +1,7 @@
 """Retail AI Inventory. Run: python -m streamlit run app.py"""
 
 from contextlib import closing
+from datetime import date
 import streamlit as st
 from src.database import connect
 from src.operations import auth, actor, change_password
@@ -105,7 +106,12 @@ with closing(connect(db_path())) as con:
         latest = con.execute("SELECT date(max(date)) FROM historical.sales").fetchone()[
             0
         ]
-        st.caption(f"Dữ liệu đến {latest or 'chưa xác định'} • Kho demo riêng")
+        latest = (
+            date.fromisoformat(latest).strftime("%d/%m/%Y")
+            if latest
+            else "chưa xác định"
+        )
+        st.caption(f"Dữ liệu đến {latest} • Kho demo riêng")
         with st.expander("Đổi mật khẩu"):
             with st.form("password_change", clear_on_submit=True):
                 old = st.text_input("Mật khẩu hiện tại", type="password")
@@ -122,7 +128,7 @@ with closing(connect(db_path())) as con:
     scope_label = ctx.store or "Toàn hệ thống"
     if selected == "Dự báo và tối ưu tồn kho":
         scope_label = f"Dự báo và mô phỏng toàn hệ thống · Cảnh báo: {scope_label}"
-    page_header(selected, icon, scope_label)
+    page_header(selected, icon, scope_label, latest)
     if "notice" in st.session_state:
         st.success(st.session_state["notice"])
         del st.session_state["notice"]

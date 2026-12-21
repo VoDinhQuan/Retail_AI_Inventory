@@ -318,3 +318,113 @@ def test_change_password(upgraded):
     change_password(upgraded, "staff", "Staff123!", "new-password")
     assert auth(upgraded, "staff", "new-password")
     assert not auth(upgraded, "staff", "Staff123!")
+
+
+def test_smart_flow(upgraded):
+    from src.operations import set_limits
+    from src.reporting import live_stock
+
+    c = upgraded
+    store = "STR-1006"
+    with c:
+        for table in ("operational_stock", "stock_opening"):
+            c.execute(f"UPDATE {table} SET qty=50 WHERE store_id=?", (store,))
+    set_limits(c, "manager", "P", store, 10, 60)
+
+    def state():
+        return live_stock(c, "staff").iloc[0]
+
+    out = create(c, "staff", "OUT", "P", store, 40, interactive=True)
+    assert state().stock == 50
+    with pytest.raises(ValueError):
+        create(c, "staff", "OUT", "P", store, 40, interactive=True)
+    approve(c, "manager", out)
+    assert (state().stock, state().status, state().order) == (10, "Sắp hết hàng", 50)
+
+    def request(qty):
+        return create(
+            c, "staff", "IN", "P", store, qty, suggestion=(10, 10, 60), interactive=True
+        )
+
+    short = request(20)
+    assert (state().stock, state().pending_qty, state().order) == (10, 20, 30)
+    with pytest.raises(ValueError):
+        request(30)
+    reject(c, "manager", short, "Chưa nhận")
+    assert state().order == 50
+    receipt = request(50)
+    with pytest.raises(ValueError):
+        request(50)
+    assert state().stock == 10
+    approve(c, "manager", receipt)
+    with pytest.raises(ValueError):
+        approve(c, "manager", receipt)
+    with pytest.raises(ValueError):
+        request(50)
+    assert (state().stock, state().status, state().order, state().pending_qty) == (
+        60,
+        "An toàn",
+        0,
+        0,
+    )
+    report = stock_report(c, "staff").iloc[0]
+    assert (
+        report.opening_stock,
+        report.issued,
+        report.received,
+        report.closing_stock,
+        report.reconciliation_difference,
+    ) == (50, 40, 50, 60, 0)
+
+
+def test_smart_transfer(upgraded):
+    from src.operations import set_limits
+    from src.reporting import live_stock
+
+    c = upgraded
+    store = "STR-1006"
+    with pytest.raises(ValueError):
+        set_limits(c, "staff", "P", store, 2, 4)
+    with pytest.raises(ValueError):
+        live_stock(c, "staff", "S2")
+    assert live_stock(c, "staff").iloc[0].status == "Thiếu dữ liệu"
+    set_limits(c, "manager", "P", store, 2, 4)
+    set_limits(c, "manager", "P", "S2", 2, 9)
+    assert live_stock(c, "staff").iloc[0].excess_units == 6
+    with pytest.raises(ValueError):
+        create(c, "manager", "TRANSFER", "P", store, 7, "S2", suggestion=(2, 2, 9))
+    mid = create(c, "manager", "TRANSFER", "P", store, 6, "S2", suggestion=(2, 2, 9))
+    assert live_stock(c, "staff").iloc[0].excess_units == 0
+    with pytest.raises(ValueError):
+        create(c, "manager", "IN", "P", "S2", 1)
+    approve(c, "manager", mid)
+    assert live_stock(c, "manager").stock.sum() == 12
+    with pytest.raises(ValueError):
+        create(c, "staff", "OUT", "P", store, 5, interactive=True)
+
+
+def test_count_offsetting_changes(upgraded):
+    c = upgraded
+    count = create(c, "manager", "COUNT", "P", "S2", 5)
+    for kind in ["IN", "OUT"]:
+        approve(c, "manager", create(c, "manager", kind, "P", "S2", 1))
+    with pytest.raises(ValueError, match="đếm lại"):
+        approve(c, "manager", count)
+
+
+def test_pending_outbound_capacity(upgraded):
+    create(upgraded, "staff", "OUT", "P", "STR-1006", 7, interactive=True)
+    with pytest.raises(ValueError, match="khả dụng"):
+        create(
+            upgraded, "manager", "TRANSFER", "P", "STR-1006", 4, "S2", interactive=True
+        )
+
+
+def test_low_after_small_receipt(upgraded):
+    from src.operations import set_limits
+    from src.reporting import live_stock
+
+    set_limits(upgraded, "manager", "P", "S2", 5, 20)
+    approve(upgraded, "manager", create(upgraded, "manager", "IN", "P", "S2", 2))
+    row = live_stock(upgraded, "manager", "S2").iloc[0]
+    assert row.status == "Sắp hết hàng" and row.order == 16

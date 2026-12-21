@@ -114,16 +114,131 @@ def _metadata(con):
     )
 
 
-def create(con, user, kind, p, s, qty, destination=None, note="", extra=()):
+def set_limits(con, user, pid, store, minimum, target):
+    """Lưu ngưỡng vận hành do quản lý xác nhận cho một SKU tại một kho."""
+    with con:
+        con.execute("BEGIN IMMEDIATE")
+        if actor(con, user)[0] != "manager":
+            raise ValueError("Chỉ quản lý được cấu hình ngưỡng")
+        if (
+            type(minimum) is not int
+            or type(target) is not int
+            or not 0 <= minimum < target
+        ):
+            raise ValueError("Mục tiêu phải lớn hơn ngưỡng tối thiểu không âm")
+        con.execute("""CREATE TABLE IF NOT EXISTS stock_limits(
+          product_id TEXT REFERENCES products(product_id), store_id TEXT REFERENCES stores(store_id),
+          minimum INTEGER NOT NULL CHECK(minimum>=0), target INTEGER NOT NULL CHECK(target>minimum),
+          PRIMARY KEY(product_id,store_id))""")
+        con.execute(
+            """INSERT INTO stock_limits VALUES(?,?,?,?)
+          ON CONFLICT(product_id,store_id) DO UPDATE SET minimum=excluded.minimum,target=excluded.target""",
+            (pid, store, minimum, target),
+        )
+
+
+def has_limits(con):
+    return bool(
+        con.execute("SELECT 1 FROM sqlite_master WHERE name='stock_limits'").fetchone()
+    )
+
+
+def _validate_request(con, pid, store, source, qty, snapshot):
+    """Kiểm tra lại sau khi khóa ghi để hai phiên không đặt cùng một đề xuất."""
+    row = con.execute(
+        """SELECT qty,minimum,target FROM operational_stock
+        JOIN stock_limits USING(product_id,store_id) WHERE product_id=? AND store_id=?""",
+        (pid, store),
+    ).fetchone()
+    if not row or tuple(row) != tuple(snapshot) or row[0] > row[1]:
+        raise ValueError("Tồn hoặc ngưỡng đã đổi, hãy xem lại đề xuất")
+    if source:
+        donor = con.execute(
+            """SELECT qty-target-COALESCE((SELECT sum(qty) FROM movements
+            WHERE product_id=? AND store_id=? AND kind IN ('OUT','TRANSFER') AND status='pending'),0)
+            FROM operational_stock JOIN stock_limits USING(product_id,store_id)
+            WHERE product_id=? AND store_id=?""",
+            (pid, source, pid, source),
+        ).fetchone()
+        if not donor or qty > min(donor[0], row[2] - row[0]):
+            raise ValueError("Lượng dư hoặc nhu cầu đã thay đổi")
+
+
+def create(
+    con,
+    user,
+    kind,
+    p,
+    s,
+    qty,
+    destination=None,
+    note="",
+    extra=(),
+    *,
+    suggestion=None,
+    interactive=False,
+):
     """Mã dòng đầu là mã phiếu chung. Ghi toàn bộ hoặc hủy."""
     lines = [(p, qty), *extra]
     if len({sku for sku, _ in lines}) != len(lines):
         raise ValueError("SKU trùng trong phiếu")
     with con:
         con.execute("BEGIN IMMEDIATE")
+        role, assigned = actor(con, user)
+        if role != "manager" and (assigned != s or kind == "TRANSFER"):
+            raise ValueError("Không có quyền thao tác kho")
+        if kind != "TRANSFER" and destination is not None:
+            raise ValueError("Chỉ phiếu điều chuyển có kho nhận")
         _metadata(con)
+        if suggestion is not None and len(lines) != 1:
+            raise ValueError("Vui lòng lập riêng phiếu theo đề xuất")
         header = None
         for sku, amount in lines:
+            if kind in ("IN", "TRANSFER"):
+                receiving = destination if kind == "TRANSFER" else s
+                if con.execute(
+                    """SELECT 1 FROM movements WHERE product_id=? AND status='pending'
+                    AND ((kind='IN' AND store_id=?) OR (kind='TRANSFER' AND destination=?))""",
+                    (sku, receiving, receiving),
+                ).fetchone():
+                    raise ValueError(
+                        "SKU tại kho này đã có phiếu chờ nhập hoặc điều chuyển đến"
+                    )
+                if suggestion is not None:
+                    _validate_request(
+                        con,
+                        sku,
+                        receiving,
+                        s if kind == "TRANSFER" else None,
+                        amount,
+                        suggestion,
+                    )
+            if interactive:
+                if con.execute(
+                    """SELECT 1 FROM movements WHERE status='pending' AND created_by=?
+                   AND kind=? AND product_id=? AND store_id=? AND qty=? AND destination IS ? AND note=?""",
+                    (user, kind, sku, s, amount, destination, note),
+                ).fetchone():
+                    raise ValueError("Phiếu giống hệt đang chờ duyệt")
+                if kind in ("TRANSFER", "OUT", "IN"):
+                    for warehouse in ([s, destination] if kind == "TRANSFER" else [s]):
+                        stock = con.execute(
+                            "SELECT qty FROM operational_stock WHERE product_id=? AND store_id=?",
+                            (sku, warehouse),
+                        ).fetchone()
+                        if not stock:
+                            raise ValueError(f"{sku} tại {warehouse} chưa kiểm kê")
+                        if warehouse == s and kind != "IN":
+                            reserved = con.execute(
+                                """SELECT COALESCE(SUM(qty),0) FROM movements
+                                WHERE product_id=? AND store_id=? AND status='pending'
+                                AND kind IN ('OUT','TRANSFER')""",
+                                (sku, s),
+                            ).fetchone()[0]
+                            if amount > stock[0] - reserved:
+                                raise ValueError(
+                                    f"{sku} không đủ lượng khả dụng để xuất"
+                                )
             mid = _line(con, user, kind, sku, s, amount, destination, note)
             header = header or mid
             con.execute(
@@ -132,6 +247,20 @@ def create(con, user, kind, p, s, qty, destination=None, note="", extra=()):
                 WHERE product_id=? AND store_id=?))""",
                 (mid, header, sku, s),
             )
+            if (
+                kind == "COUNT"
+                and con.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='stock_ledger'"
+                ).fetchone()
+            ):
+                con.execute("""CREATE TABLE IF NOT EXISTS count_marks(
+                    line_id INTEGER PRIMARY KEY REFERENCES movements(id),
+                    last_entry INTEGER NOT NULL)""")
+                con.execute(
+                    """INSERT INTO count_marks SELECT ?, COALESCE(MAX(id),0)
+                    FROM stock_ledger""",
+                    (mid,),
+                )
         return header
 
 
@@ -177,6 +306,17 @@ def _post(con, user, mid):
     if before is None and kind != "COUNT":
         raise ValueError("Tồn chưa biết, cần kiểm kê trước")
     if kind == "COUNT":
+        # Đối chiếu mốc sổ để phát hiện cả hai giao dịch bù trừ nhau.
+        if con.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='count_marks'"
+        ).fetchone():
+            changed = con.execute(
+                """SELECT 1 FROM count_marks c JOIN stock_ledger l
+                ON l.id>c.last_entry WHERE c.line_id=? AND l.product_id=? AND l.store_id=?""",
+                (mid, p, s),
+            ).fetchone()
+            if changed:
+                raise ValueError("Sổ kho đã thay đổi, cần đếm lại")
         snapshot = con.execute(
             "SELECT expected FROM movement_groups WHERE line_id=?", (mid,)
         ).fetchone()
@@ -308,6 +448,14 @@ def save_product(con, user, values, existing=None):
         or not values.get("description", "").strip()
     ):
         raise ValueError("Thiếu mã hoặc mô tả")
+    if (
+        not existing
+        and con.execute(
+            "SELECT 1 FROM products WHERE product_id=? COLLATE NOCASE",
+            (values["product_id"].strip(),),
+        ).fetchone()
+    ):
+        raise ValueError("Mã sản phẩm đã tồn tại, kể cả sản phẩm đã ngừng kinh doanh")
     for table, column in CATALOGS.items():
         value = values.get(column)
         if (

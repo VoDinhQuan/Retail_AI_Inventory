@@ -50,3 +50,37 @@ Giới hạn hiện tại: phiếu đơn SKU, báo cáo demo toàn kỳ từ mig
 Trong sidebar mở Đổi mật khẩu, nhập mật khẩu cũ và mật khẩu mới từ 8 ký tự. Trong Giao dịch kho chọn SKU đầu, thêm từng dòng theo mẫu MÃ_SKU,3. Không lặp SKU. Quản lý tra toàn bộ dòng cùng mã phiếu trước khi duyệt hoặc nhập lý do từ chối. Nếu kiểm kê báo thay đổi tồn, từ chối rồi kiểm đếm lại. Báo cáo lọc hai đầu ngày UTC, có thể bỏ trống.
 
 Trong Dự báo chọn mã hoặc tìm theo tên. Biểu đồ ngày giữ dự báo gốc. Tại Đánh giá chọn bộ nâng cấp để xem review21 và mô phỏng inventory21. alternative21 nằm riêng trong CSV. Dashboard hiển thị Pareto trong phần sản phẩm bán chạy.
+
+
+## Quy trình bổ sung hàng theo kho
+
+Trong PowerShell ở thư mục dự án, chạy lệnh sau để mở bản sao thử nghiệm.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m scripts.smart_demo
+~~~
+
+Mỗi lần chạy tạo một thư mục riêng trong test-artifacts và in kho, nhân viên và SKU ra terminal. Cửa sổ này dùng dữ liệu giả định cho đúng một số dư thử nghiệm. Không dùng để ghi giao dịch thật. Dừng với Ctrl+C. Dùng run.bat để mở lại dữ liệu thường.
+
+1. Đăng nhập nhân viên và quản lý ở hai phiên trình duyệt riêng. Nhân viên vào Giao dịch kho, chọn Xuất kho, tìm mã in trong terminal, nhập 40. Kiểm tra 50 → 10 rồi tạo phiếu.
+2. Quản lý mở Lịch sử và duyệt phiếu, đối chiếu các dòng, xác nhận và duyệt.
+3. Nhân viên mở lại Tổng quan cửa hàng → Ưu tiên nhập và phiếu chờ duyệt. Chọn SKU ở nhóm Cần xử lý. Tồn 10 chạm ngưỡng 10, mục tiêu 60 nên cần 50. Bấm **Tạo phiếu nhập** để mở Giao dịch kho. Kiểm tra kho, SKU, lượng 50 và lý do điền sẵn. Có thể sửa lượng. Chỉ khi bấm **Tạo phiếu chờ duyệt**, hệ thống mới ghi phiếu.
+4. Tồn vẫn bằng 10. Phiếu chờ nhập hoặc điều chuyển đến sẽ chặn đề nghị trùng. Nếu từ chối, nhập lý do. Khi nhận đủ, quản lý xác nhận nhận hàng và duyệt. Không xác nhận nếu mới nhận một phần.
+5. Mở lại Tổng quan và chọn Tất cả để xem trạng thái An toàn, tồn 60. Báo cáo nhập xuất tồn toàn kỳ của cặp này có đầu 50, nhập 50, xuất 40, cuối 60.
+
+### Thiết lập với dữ liệu đang dùng
+
+Quản lý chọn Tất cả, kho và SKU trong Ưu tiên nhập hoặc Bổ sung hàng theo tồn tại kho. Mở Ngưỡng theo SKU và kho. Xác minh hai mức rồi lưu. Khi có số bán, form gợi ý từ MA 28 ngày lịch sử tại đúng kho. Mục tiêu ít nhất bằng ngưỡng cộng một. Ngưỡng chưa lưu không tự áp dụng. Số dư chưa biết cần kiểm kê. Tồn bằng 0 vẫn được đánh dấu hết hàng khi chưa thiết lập.
+
+Lượng cần nhập khi tồn chạm ngưỡng bằng mục tiêu trừ tồn và lượng chờ đến, chặn dưới ở 0. Chỉ tạo một phiếu đến đang chờ cho mỗi SKU và kho. Khi kho khác có dư sau khi trừ phiếu chờ xuất, quản lý có thể tạo phiếu điều chuyển thay vì nhập. Cần đặt ngưỡng ở cả hai kho. Tồn chỉ đổi khi duyệt. Phiên khác cần thao tác hoặc tải lại trang để đọc dữ liệu mới.
+
+Các biểu đồ ML dùng số liệu lịch sử toàn hệ thống. Kịch bản tại kho dùng MA theo kho. Ngày thiếu được tính từ mốc lịch sử, không phải dự báo trực tiếp từ hôm nay.
+
+
+### Liên kết các trang
+
+- **Tổng quan** → **Kỳ bán hàng lịch sử** lọc KPI doanh thu, sản lượng, biểu đồ, ABC, top bán và báo cáo tháng theo cùng phạm vi. Tồn và phiếu chờ là số hiện tại. Muốn tra sổ kho theo ngày, mở Giao dịch kho → Báo cáo nhập – xuất – tồn, chọn ngày UTC.
+- **Sản phẩm và tồn kho** → tìm SKU, chọn trạng thái và kho. CSV tải xuống có cùng dòng và cột với bảng, dùng tên trường dữ liệu. Trong **Lịch sử và thao tác nhanh**, chọn cặp SKU và kho để xem phiếu hoặc mở form kiểm kê, nhập. Nếu chưa có tồn, kiểm kê trước.
+- **Giao dịch kho** → khả dụng bằng tồn ghi nhận trừ lượng chờ xuất và chờ điều chuyển đi. Duyệt vẫn kiểm tra số dư thực tế. Nếu số dư hoặc ngưỡng đổi trong lúc mở đề xuất, quay lại cảnh báo để tạo lại bản nháp.
+- **Quản trị** → để ngừng kinh doanh, bỏ chọn Đang kinh doanh, đánh dấu xác nhận và lưu. Dữ liệu phiếu cũ vẫn được giữ.
+- **Dự báo** → chọn kỳ 7, 14 hoặc 30 ngày. So sánh phương pháp đang xem với phương pháp có WAPE thấp nhất trên tập xác thực cùng kỳ. Sản lượng bán là đại diện cho nhu cầu. Nếu tổng tồn không đủ độ bao phủ, không dùng tổng một phần để tính ngày thiếu.

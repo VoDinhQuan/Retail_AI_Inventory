@@ -1,22 +1,251 @@
+import math
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from src.operations import create, approve, reject, stock_report
+from src.operations import create, approve, reject, stock_report, set_limits
 from src.ui_common import show, chart, download, action, RES
-from src.reporting import inventory_view, business_totals, alert_view
+from src.reporting import inventory_view, business_totals, live_stock
 from src.ui_design import section, metric_row
 
 
+def open_movement(kind, pid, store, qty=0, note="", snapshot=None):
+    """Chuyển trang bằng callback. Chỉ ghi phiếu khi người dùng gửi form."""
+    state = st.session_state
+    state.pop("reset_movement", None)
+    state.navigation = "Giao dịch kho"
+    state.movement_tabs = "Tạo phiếu"
+    state.move_kind = kind
+    state.move_product = pid
+    state.move_source = store
+    state.move_qty = qty
+    state.move_note = note
+    state.extra_lines = ""
+    state["linked_draft"] = (kind, pid, store, snapshot)
+
+
+def open_pending():
+    st.session_state.navigation = "Giao dịch kho"
+    st.session_state.movement_tabs = "Lịch sử và duyệt phiếu"
+    st.session_state.move_status_filter = "pending"
+    st.session_state.move_kind_filter = "Tất cả"
+
+
+def replenishment(ctx, data, key):
+    """Một thao tác dùng chung cho tổng quan và trang cảnh báo."""
+    if data.empty:
+        st.info("Chưa có SKU hoạt động trong phạm vi này.")
+        return
+    urgent = data[data.risk.isin(["Cao", "Trung bình"]) | data.pending_qty.gt(0)]
+    if not urgent.empty:
+        show(urgent.head(10), "Ưu tiên theo lượng thiếu sau khi trừ đề nghị đang chờ")
+    label = st.selectbox(
+        "Xử lý tại kho",
+        [
+            "Cần xử lý",
+            "Tất cả",
+            "Hết hàng",
+            "Sắp hết hàng",
+            "Đang chờ nhập hàng",
+            "An toàn",
+            "Tồn dư",
+            "Thiếu dữ liệu",
+        ],
+        index=0 if not urgent.empty else 1,
+        key=key + "_state",
+    )
+    if label == "Cần xử lý":
+        data = urgent
+    elif label != "Tất cả":
+        data = data[data.status.eq(label) | data.processing.eq(label)]
+    if data.empty:
+        st.info(
+            "Không có sản phẩm phù hợp. Chọn Tất cả để xem các kho khác trong phạm vi."
+        )
+        return
+    if not ctx.store:
+        store = st.selectbox(
+            "Kho cần xử lý", data.store_id.unique().tolist(), key=key + "_store"
+        )
+        data = data[data.store_id.eq(store)]
+    by_id = data.set_index("product_id")
+    pid = st.selectbox(
+        "Tìm mã hoặc tên sản phẩm",
+        by_id.index.tolist(),
+        format_func=lambda x: f"{x} · {by_id.at[x,'description']}",
+        key=key + "_sku",
+    )
+    row = by_id.loc[pid]
+    if key == "alerts":
+        download(data[data.product_id.eq(pid)], "ton_van_hanh")
+    store = row.store_id
+    tag = f"{key}_{store}_{pid}"
+    st.write(
+        f"**{pid} · {row.description}** · {store} · {row.status} · Rủi ro {row.risk}"
+    )
+    if pd.isna(row.stock):
+        st.info("Chưa biết tồn. Hãy kiểm kê trước khi nhập hoặc điều chuyển.")
+        st.button(
+            "Kiểm kê ngay",
+            key=tag + "_count",
+            on_click=open_movement,
+            args=("COUNT", pid, store),
+        )
+        return
+    stock = int(row.stock)
+    st.caption(
+        f"Tồn ghi nhận {stock} · Chờ nhập {row.pending_qty} · Chờ xuất {row.reserved}"
+    )
+    history = ctx.history(
+        """WITH period AS (SELECT date(max(date)) last_day FROM historical.sales)
+        SELECT last_day, (SELECT sum(gross_sales) FROM historical.sales
+          WHERE product_id=? AND store_id=? AND date>=date(last_day,'-27 days')
+          AND date<date(last_day,'+1 day')) units FROM period""",
+        (pid, store),
+    ).iloc[0]
+    rate = history.units / 28 if pd.notna(history.units) else 0
+    if rate > 0:
+        days = math.floor(stock / rate)
+        if days < 30:
+            when = (pd.Timestamp(history.last_day) + pd.Timedelta(days=days + 1)).date()
+        st.caption(
+            f"Tham khảo riêng tại {store} · MA 28 ngày đến {history.last_day}: {rate:.2f}/ngày, ước tính 7 ngày {rate*7:.1f}. "
+            + (
+                f"Đủ {days} ngày, thiếu từ {when} theo mốc cũ."
+                if days < 30
+                else "Đủ trong 30 ngày theo mốc cũ."
+            )
+            + " Dữ liệu lịch sử, cần xác nhận ngưỡng vận hành."
+        )
+    else:
+        st.caption(
+            "Chưa đủ số bán dương trong 28 ngày cuối để ước tính ngày thiếu tại kho."
+        )
+    if ctx.manager:
+        with st.expander("Ngưỡng theo SKU và kho"):
+            if pd.isna(row.target):
+                st.caption(
+                    "Giá trị gợi ý từ 7 và 14 ngày bán lịch sử tại kho, làm tròn lên. Chỉ áp dụng khi lưu."
+                    if rate > 0
+                    else "Không có cơ sở dự báo. Nhập hai mức theo chính sách kho."
+                )
+            with st.form(tag + "_limits"):
+                low = st.number_input(
+                    "Ngưỡng tối thiểu",
+                    0,
+                    value=(
+                        int(row.minimum)
+                        if pd.notna(row.minimum)
+                        else math.ceil(rate * 7)
+                    ),
+                    key=tag + "_min",
+                )
+                high = st.number_input(
+                    "Mức tồn mục tiêu",
+                    1,
+                    value=(
+                        int(row.target)
+                        if pd.notna(row.target)
+                        else (
+                            max(math.ceil(rate * 14), math.ceil(rate * 7) + 1)
+                            if rate
+                            else None
+                        )
+                    ),
+                    key=tag + "_max",
+                )
+                if st.form_submit_button("Lưu ngưỡng", key=tag + "_save"):
+                    action(lambda: set_limits(ctx.con, ctx.user, pid, store, low, high))
+    if row.pending_qty:
+        st.button("Xem phiếu đang chờ", key=tag + "_pending", on_click=open_pending)
+        st.info(
+            f"Đang chờ nhập hàng · {row.pending_qty} đơn vị chưa cộng tồn. "
+            + (
+                f"Còn thiếu {int(row.order)} theo quy tắc ngưỡng."
+                if pd.notna(row.order)
+                else ""
+            )
+        )
+        return
+    if pd.isna(row.target):
+        st.info(
+            "Cần quản lý thiết lập ngưỡng. Dự báo lịch sử không dùng để lập phiếu hiện tại."
+        )
+        return
+    snapshot = (stock, int(row.minimum), int(row.target))
+    if not row.order:
+        st.caption(
+            f"Tồn trên ngưỡng {snapshot[1]} · mục tiêu {snapshot[2]}. Chưa cần nhập."
+        )
+        return
+    reason = f"Tồn {stock} ≤ ngưỡng {snapshot[1]}. Mục tiêu {snapshot[2]} − tồn {stock} = {int(row.order)} đơn vị."
+    st.info(reason)
+    st.button(
+        "Tạo phiếu nhập",
+        type="primary",
+        key=tag + "_request",
+        on_click=open_movement,
+        args=("IN", pid, store, int(row.order), reason, snapshot),
+    )
+    if ctx.manager:
+        donors = live_stock(ctx.con, ctx.user, pid=pid)
+        donors = donors[donors.excess_units.gt(0)].sort_values(
+            "excess_units", ascending=False
+        )
+        if not donors.empty:
+            donor = donors.iloc[0]
+            amount = int(min(row.order, donor.excess_units))
+            st.caption(
+                f"{donor.store_id} còn {donor.stock:.0f}, dư {donor.excess_units:.0f}. Có thể chuyển {amount} đến {store}."
+            )
+            if st.button(
+                f"Tạo phiếu điều chuyển {amount} đơn vị", key=tag + "_transfer"
+            ):
+                action(
+                    lambda: create(
+                        ctx.con,
+                        ctx.user,
+                        "TRANSFER",
+                        pid,
+                        donor.store_id,
+                        amount,
+                        store,
+                        reason,
+                        suggestion=snapshot,
+                        interactive=True,
+                    )
+                )
+
+
 def overview(ctx):
+    with st.expander("Kỳ bán hàng lịch sử"):
+        left, right = st.columns(2)
+        start = left.date_input(
+            "Từ ngày bán", None, format="DD/MM/YYYY", key="sales_start"
+        )
+        end = right.date_input(
+            "Đến ngày bán", None, format="DD/MM/YYYY", key="sales_end"
+        )
+        st.caption(
+            "Kỳ này chỉ lọc doanh thu, lượng bán và phân tích bán hàng. Tồn và phiếu chờ luôn theo hiện tại."
+        )
+    if start and end and start > end:
+        st.warning("Ngày bắt đầu sau ngày kết thúc. Vui lòng chọn lại kỳ bán.")
+        return
+    where = " WHERE substr(date,1,10) BETWEEN ? AND ?" + (
+        " AND store_id=?" if ctx.store else ""
+    )
+    args = (str(start or "0001-01-01"), str(end or "9999-12-31"), *ctx.args)
+    if start or end:
+        st.caption(f"Kỳ bán từ {start or 'đầu dữ liệu'} đến {end or 'cuối dữ liệu'}")
 
     with st.spinner("Đang tải chỉ số trong phạm vi đã chọn…"):
-        total = business_totals(ctx.con, ctx.user, ctx.store)
+        total = business_totals(ctx.con, ctx.user, ctx.store, start, end)
         inventory = inventory_view(ctx.con, ctx.user, ctx.store)
-        alerts = alert_view(ctx.con, ctx.user, ctx.store, _pairs=inventory)
+        alerts = live_stock(ctx.con, ctx.user, ctx.store)
     summary, report = st.tabs(["Chỉ số chính", "Báo cáo kinh doanh"])
     with report:
         with st.expander("Doanh thu, giá vốn và lợi nhuận theo tháng"):
-            business_report(ctx)
+            business_report(ctx, where, args)
     with summary:
         metric_row(
             [
@@ -24,7 +253,7 @@ def overview(ctx):
                 ("Lượng bán ra quan sát", f"{total['gross_sales']:,.0f}"),
                 ("Tồn kho demo đã biết", f"{inventory.qty.sum():,.0f}"),
                 (
-                    "Sản phẩm có nguy cơ thiếu hàng",
+                    "SKU tại kho có nguy cơ thiếu",
                     f"{alerts.risk.isin(['Cao','Trung bình']).sum():,}",
                 ),
             ],
@@ -34,7 +263,7 @@ def overview(ctx):
             f"{inventory.product_id.nunique():,} SKU · {1 if ctx.store else inventory.store_id.nunique()} cửa hàng · Đơn vị tiền tệ nguồn chưa xác định."
         )
         st.info(
-            f"{inventory.loc[inventory.qty.isna(), 'product_id'].nunique():,} SKU có kho chưa biết tồn. {alerts.risk.eq('Chưa đánh giá').sum():,} SKU chưa đủ dữ liệu đánh giá rủi ro."
+            f"{inventory.loc[inventory.qty.isna(), 'product_id'].nunique():,} SKU có kho chưa biết tồn. {alerts.risk.eq('Chưa đánh giá').sum():,} cặp SKU–kho thiếu ngưỡng hoặc tồn để đánh giá."
         )
         pending = ctx.query(
             "SELECT id,kind,product_id,qty,store_id FROM movements WHERE status='pending'"
@@ -42,23 +271,25 @@ def overview(ctx):
             (ctx.store, ctx.store) if ctx.store else (),
         )
         excess = alerts.get("excess_units", pd.Series(dtype=float)).gt(0).sum()
-        st.caption(f"{excess} SKU dư so với mục tiêu · {len(pending)} dòng chờ duyệt")
-        overview_charts(ctx)
+        st.caption(
+            f"{alerts.status.eq('Hết hàng').sum()} hết hàng · {alerts.status.eq('Sắp hết hàng').sum()} sắp hết · {excess} dư sau giữ chỗ · {len(pending)} dòng chờ duyệt"
+        )
         with st.expander("Ưu tiên nhập và phiếu chờ duyệt"):
-            show(
-                alerts[alerts.order.gt(0)]
-                .sort_values("order", ascending=False)
-                .head(10),
-                "Top cần nhập",
-            )
+            replenishment(ctx, alerts, "home")
             show(pending, "Dòng chờ duyệt")
+            if not pending.empty:
+                st.button("Mở lịch sử phiếu chờ", on_click=open_pending)
+        overview_charts(ctx, where, args)
         with st.expander("Sản phẩm bán chạy và phân tích ABC"):
             sales = ctx.history(
                 "SELECT product_id,sum(gross_sales) units,sum(revenue) revenue FROM sales"
-                + ctx.scope
+                + where
                 + " GROUP BY product_id ORDER BY revenue DESC",
-                ctx.args,
+                args,
             )
+            if sales.empty:
+                st.info("Không có giao dịch bán trong kỳ.")
+                return
             chart(
                 px.bar(sales.nlargest(10, "units"), x="product_id", y="units"),
                 "Top 10 theo lượng bán",
@@ -85,18 +316,20 @@ def overview(ctx):
                 )
 
 
-def overview_charts(ctx):
+def overview_charts(ctx, where, args):
     frame = ctx.history(
         "SELECT substr(date,1,7) month,SUM(revenue) revenue,SUM(gross_sales) units FROM sales"
-        + ctx.scope
+        + where
         + " GROUP BY month ORDER BY month",
-        ctx.args,
+        args,
     )
+    if frame.empty:
+        return
     categories = ctx.history(
         "SELECT p.category,SUM(s.revenue) revenue FROM sales s JOIN historical.products p USING(product_id)"
-        + (" WHERE s.store_id=?" if ctx.store else "")
+        + where
         + " GROUP BY p.category ORDER BY revenue DESC LIMIT 10",
-        ctx.args,
+        args,
     )
     line, bar = st.columns([1.1, 1], gap="medium")
     with line:
@@ -138,6 +371,27 @@ def products(ctx):
     listing, analysis = st.tabs(["Danh sách sản phẩm", "Phân tích tồn kho"])
     with listing:
         display = inventory_view(ctx.con, ctx.user, ctx.store)
+        live = live_stock(ctx.con, ctx.user, ctx.store)
+        display = display.merge(
+            live[
+                [
+                    "product_id",
+                    "store_id",
+                    "minimum",
+                    "target",
+                    "status",
+                    "pending_qty",
+                    "order",
+                    "reserved",
+                ]
+            ],
+            on=["product_id", "store_id"],
+            how="left",
+            validate="one_to_one",
+        )
+        display = display.sort_values(
+            ["order", "qty"], ascending=[False, True], na_position="last"
+        )
         pairs = display[display.store_id.notna()]
         metric_row(
             [
@@ -180,7 +434,17 @@ def products(ctx):
                 display = display[display.category.eq(category)]
             stock_state = c3.selectbox(
                 "Trạng thái tồn",
-                ["Tất cả", "Còn hàng", "Hết hàng", "Chưa biết tồn", "Chưa gắn kho"],
+                [
+                    "Tất cả",
+                    "Còn hàng",
+                    "Hết hàng",
+                    "Sắp hết hàng",
+                    "An toàn",
+                    "Tồn dư",
+                    "Thiếu dữ liệu",
+                    "Chưa biết tồn",
+                    "Chưa gắn kho",
+                ],
                 key="products_stock_state",
             )
             active = c4.selectbox(
@@ -189,32 +453,102 @@ def products(ctx):
                 key="products_active",
             )
             if stock_state != "Tất cả":
-                display = display[display.stock_state.eq(stock_state)]
+                display = display[
+                    display.stock_state.eq(stock_state) | display.status.eq(stock_state)
+                ]
             if active != "Tất cả":
                 display = display[display.active.eq(int(active == "Đang kinh doanh"))]
             counts, export = st.columns([4, 1], vertical_alignment="center")
             counts.caption(
                 f"{display.product_id.nunique():,} SKU phù hợp · {len(display):,} dòng tồn kho"
             )
+            display = display.copy()
+            display["status"] = display.status.fillna(display.stock_state)
+            display.loc[display.qty.isna(), "status"] = display.stock_state
+            columns = [
+                "product_id",
+                "description",
+                "store_id",
+                "qty",
+                "status",
+                "minimum",
+                "target",
+                "pending_qty",
+                "reserved",
+                "order",
+                "active",
+                "supplier",
+            ]
             with export:
-                download(display, "san_pham_ton_kho")
-        show(
-            display[
-                [
-                    "product_id",
-                    "description",
-                    "supplier",
-                    "store_id",
-                    "qty",
-                    "stock_state",
-                    "active",
-                ]
-            ],
-            "Sản phẩm và tồn kho demo; ô trống là chưa biết",
-        )
+                download(display[columns], "san_pham_ton_kho")
+        show(display[columns], "Tồn ghi nhận và ngưỡng theo kho · ô trống là chưa biết")
         if display.empty:
             st.info("Không có sản phẩm phù hợp bộ lọc.")
             return
+        with st.expander("Lịch sử và thao tác nhanh"):
+            names = (
+                display.drop_duplicates("product_id")
+                .set_index("product_id")
+                .description.to_dict()
+            )
+            pid = st.selectbox(
+                "Sản phẩm",
+                list(names),
+                format_func=lambda x: f"{x} · {names[x]}",
+                key="detail_product",
+            )
+            rows = display[display.product_id.eq(pid)]
+            stores = rows.store_id.dropna().tolist()
+            if not stores and ctx.manager:
+                stores = [
+                    r[0]
+                    for r in ctx.con.execute(
+                        "SELECT store_id FROM stores ORDER BY store_id"
+                    )
+                ]
+            if stores:
+                store = st.selectbox("Kho giao dịch", stores, key="detail_store")
+                pair = rows[rows.store_id.eq(store)]
+                history = ctx.query(
+                    """SELECT id,kind,qty,status,store_id,destination,created_by,created_at,approved_by,approved_at
+                    FROM movements WHERE product_id=? AND (store_id=? OR destination=?) ORDER BY id DESC""",
+                    (pid, store, store),
+                )
+                if history.empty:
+                    st.caption("Chưa có phiếu tại kho này.")
+                else:
+                    show(history, "Lịch sử giao dịch của sản phẩm")
+                if rows.active.iloc[0]:
+                    left, right = st.columns(2)
+                    left.button(
+                        "Kiểm kê",
+                        key="quick_count",
+                        on_click=open_movement,
+                        args=("COUNT", pid, store),
+                    )
+                    if (
+                        not pair.empty
+                        and pair.qty.notna().all()
+                        and not pair.pending_qty.iloc[0]
+                    ):
+                        row = pair.iloc[0]
+                        amount = int(row.order) if pd.notna(row.order) else 0
+                        snapshot = (
+                            (int(row.qty), int(row.minimum), int(row.target))
+                            if amount
+                            else None
+                        )
+                        note = (
+                            f"Bổ sung từ {snapshot[0]} lên {snapshot[2]} đơn vị"
+                            if amount
+                            else ""
+                        )
+                        right.button(
+                            "Nhập hàng",
+                            key="quick_in",
+                            on_click=open_movement,
+                            args=("IN", pid, store, amount, note, snapshot),
+                        )
     with analysis:
         with st.expander("Lịch sử bán, snapshot và tình trạng chậm bán"):
             show(
@@ -242,6 +576,14 @@ def products(ctx):
                     "Biến động bất thường",
                     "Luân chuyển gần đúng",
                 ],
+            )
+            st.caption(
+                {
+                    "ABC": "Nhóm A đóng góp doanh thu cao, cần ưu tiên theo dõi. Kiểm tra hàng dư trước khi nhập.",
+                    "Hàng chậm bán": "Còn tồn ghi nhận và ít nhất 30 ngày không bán. Xem xét hạn chế nhập thêm.",
+                    "Biến động bất thường": "So sánh hai kỳ 28 ngày. Nếu bán tăng mạnh, hãy kiểm tra lượng khả dụng.",
+                    "Luân chuyển gần đúng": "Giá vốn 28 ngày chia giá trị tồn bình quân đã ghi nhận. Thiếu khoảng tồn có thể làm lệch tỷ lệ.",
+                }[choice]
             )
             a = ctx.history("SELECT * FROM analytics")
             a = a[a.product_id.isin(display.product_id)]
@@ -284,6 +626,9 @@ def movements(ctx):
 
 
 def movement_form(ctx):
+    if st.session_state.pop("reset_movement", False):
+        for widget in ("move_note", "extra_lines", "move_qty"):
+            st.session_state.pop(widget, None)
     stores = ctx.query(
         "SELECT store_id FROM stores ORDER BY store_id"
     ).store_id.tolist()
@@ -304,27 +649,82 @@ def movement_form(ctx):
             )[k],
             key="move_kind",
         )
-    with st.form("movement_form"):
-        product_col, quantity_col = st.columns([3, 1])
-        pid = product_col.selectbox("SKU", ids, key="move_product")
-        qty = quantity_col.number_input(
-            "Số lượng (kiểm kê: số đếm thực tế)", min_value=0, step=1, key="move_qty"
+    if not ids or not source:
+        st.info("Chưa có sản phẩm hoặc kho khả dụng.")
+        return
+    names = dict(ctx.con.execute("SELECT product_id,description FROM products"))
+    product_col, quantity_col = st.columns([3, 1])
+    pid = product_col.selectbox(
+        "SKU", ids, format_func=lambda x: f"{x} · {names[x]}", key="move_product"
+    )
+    qty = quantity_col.number_input(
+        "Số đếm thực tế" if kind == "COUNT" else "Số lượng",
+        min_value=0,
+        step=1,
+        key="move_qty",
+    )
+    dest = (
+        st.selectbox(
+            "Kho nhận", [x for x in stores if x != source], key="move_destination"
         )
-        dest = (
-            st.selectbox(
-                "Kho nhận (dùng cho điều chuyển)", stores, key="move_destination"
+        if kind == "TRANSFER"
+        else None
+    )
+    if kind == "TRANSFER" and not dest:
+        st.info("Cần thêm kho nhận khác kho nguồn.")
+        return
+    draft = st.session_state.get("linked_draft")
+    if draft and draft[:3] != (kind, pid, source):
+        st.session_state.pop("linked_draft")
+        st.session_state.move_note = ""
+        draft = None
+    snapshot = draft[3] if draft else None
+    if snapshot:
+        st.info(
+            f"Đề xuất tại {source} · {pid} · {names[pid]}. Kiểm tra số lượng và lý do trước khi gửi duyệt."
+        )
+    blocked = False
+    for warehouse in ([source, dest] if kind == "TRANSFER" else [source]):
+        pair = live_stock(ctx.con, ctx.user, warehouse, pid)
+        if pair.empty or pd.isna(pair.stock.iloc[0]):
+            st.info(f"{warehouse} chưa biết tồn, cần kiểm kê.")
+            blocked = kind != "COUNT"
+            continue
+        before = int(pair.stock.iloc[0])
+        if warehouse == source and kind in ("OUT", "TRANSFER"):
+            available = max(0, before - int(pair.reserved.iloc[0]))
+            st.caption(f"Khả dụng {available} · Chờ xuất {int(pair.reserved.iloc[0])}")
+            if qty > available:
+                st.warning("Vượt lượng khả dụng sau khi trừ các phiếu đang chờ.")
+                blocked = True
+        after = (
+            qty
+            if kind == "COUNT"
+            else before + qty if kind == "IN" or warehouse == dest else before - qty
+        )
+        st.caption(f"{warehouse} · Tồn hiện tại {before} → dự kiến {after}")
+        if kind == "COUNT":
+            st.info(
+                f"Thừa {after-before}"
+                if after > before
+                else f"Thiếu {before-after}" if after < before else "Khớp tồn"
             )
-            if kind == "TRANSFER"
-            else None
-        )
-        extra = st.text_area(
-            "Dòng bổ sung (mỗi dòng ghi SKU,số lượng)", key="extra_lines"
-        )
+        elif after < 0:
+            st.error("Không đủ hàng để xuất.")
+            blocked = True
+        elif after < before and (after == 0 or after <= pair.minimum.iloc[0]):
+            st.warning("Sau giao dịch sẽ hết hàng hoặc chạm ngưỡng tối thiểu.")
+    with st.form("movement_form"):
+        extra = ""
+        if snapshot is None:
+            extra = st.text_area(
+                "Dòng bổ sung (mỗi dòng ghi SKU,số lượng)", key="extra_lines"
+            )
         note = st.text_input("Ghi chú", key="move_note")
         go = st.form_submit_button(
-            "Tạo phiếu chờ duyệt", type="primary", key="move_submit"
+            "Tạo phiếu chờ duyệt", type="primary", key="move_submit", disabled=blocked
         )
-    if go:
+    if go and not blocked:
         action(
             lambda: create(
                 ctx.con,
@@ -336,6 +736,8 @@ def movement_form(ctx):
                 dest if kind == "TRANSFER" else None,
                 note,
                 parse_lines(extra),
+                suggestion=snapshot,
+                interactive=True,
             )
         )
     st.caption(
@@ -399,25 +801,36 @@ def movement_history(ctx):
                 pending.document_id.unique().tolist(),
                 key="approve_id",
             )
+            details = pending[pending.document_id.eq(mid)]
+            show(details, "Kiểm tra toàn bộ dòng trước khi duyệt")
+            label = (
+                "Đã nhận đủ hàng và xác nhận cập nhật tồn"
+                if details.kind.iloc[0] == "IN"
+                else "Xác nhận giao dịch và số lượng thực tế"
+            )
+            confirmed = st.checkbox(label, key=f"confirm_{mid}")
             a, b = st.columns(2)
             if a.button("Duyệt và cập nhật tồn", type="primary", key="approve_submit"):
-                action(lambda: approve(ctx.con, ctx.user, int(mid)))
-            reason = st.text_input("Lý do từ chối")
-            if b.button("Từ chối phiếu", key="reject_submit"):
+                if confirmed:
+                    action(lambda: approve(ctx.con, ctx.user, int(mid)))
+                else:
+                    st.warning("Cần xác nhận trước khi duyệt.")
+            reason = st.text_input("Lý do từ chối", key=f"reject_{mid}")
+            if b.button("Xác nhận từ chối phiếu", key="reject_submit"):
                 action(lambda: reject(ctx.con, ctx.user, int(mid), reason))
     download(frame, "phieu_kho")
 
 
-def business_report(ctx):
+def business_report(ctx, where, args):
     section(
         "Kết quả kinh doanh",
         "Doanh thu, giá vốn, lượng bán và hàng trả trong dữ liệu lịch sử",
     )
     frame = ctx.history(
         "SELECT substr(date,1,7) month,SUM(revenue) revenue,SUM(cogs) cogs,SUM(revenue-cogs) gross_profit,100.0*SUM(revenue-cogs)/NULLIF(SUM(revenue),0) gross_margin,SUM(gross_sales) gross_sales,SUM(returns) returns,SUM(net_sales) net_sales FROM sales"
-        + ctx.scope
+        + where
         + " GROUP BY month ORDER BY month",
-        ctx.args,
+        args,
     )
     st.subheader("Doanh thu và lượng bán lịch sử")
     show(frame)
@@ -438,6 +851,13 @@ def stock_reports(ctx):
     st.caption(
         f"Nhập ngoài: {report.external_received.sum():,.0f} • Xuất ngoài: {report.external_issued.sum():,.0f} • Điều chuyển vào: {report.transfer_received.sum():,.0f} • Điều chuyển ra: {report.transfer_issued.sum():,.0f}. Điều chuyển nội bộ không được tính là nhập mới toàn hệ thống."
     )
+    complete = report.dropna(subset=["opening_stock", "closing_stock"])
+    if not complete.empty:
+        st.caption(
+            f"Đối soát {len(complete):,} dòng đủ số dư · Đầu {complete.opening_stock.sum():,.0f} + nhập {complete.received.sum():,.0f} − xuất {complete.issued.sum():,.0f} + điều chỉnh ({complete.adjustment.sum():,.0f}) = cuối {complete.closing_stock.sum():,.0f}"
+        )
+    if len(complete) != len(report):
+        st.info(f"{len(report)-len(complete)} dòng chưa đủ số dư để đối soát.")
     show(report, "Đối soát tồn đầu, nhập, xuất, kiểm kê và tồn cuối")
     if report.reconciliation_difference.dropna().ne(0).any():
         st.error("Có chênh lệch đối soát; cần kiểm tra sổ kho.")

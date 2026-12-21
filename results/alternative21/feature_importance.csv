@@ -1,0 +1,193 @@
+horizon,model,feature,importance
+1,Random Forest,lag1,0.03171632326977057
+1,Random Forest,lag2,0.005379119984481711
+1,Random Forest,lag3,0.003225529327245888
+1,Random Forest,lag7,0.013911895672252136
+1,Random Forest,lag14,0.007080733267715406
+1,Random Forest,lag21,0.006274507108778517
+1,Random Forest,lag28,0.03865109085712724
+1,Random Forest,mean7,0.561192471138205
+1,Random Forest,std7,0.009231338496321507
+1,Random Forest,sale_ratio7,0.004263548618993604
+1,Random Forest,mean14,0.09907679683876602
+1,Random Forest,std14,0.007952958396509035
+1,Random Forest,sale_ratio14,0.0026221727886221605
+1,Random Forest,mean28,0.09223257037183338
+1,Random Forest,std28,0.03412483811768469
+1,Random Forest,sale_ratio28,0.004473034393753376
+1,Random Forest,max7,0.0018011574811409256
+1,Random Forest,trend,0.005744954844720123
+1,Random Forest,zero28,0.0032744440941365445
+1,Random Forest,weekend,0.0007288601588203803
+1,Random Forest,days_since_sale,0.0009572268158860127
+1,Random Forest,dow,0.04030936781044398
+1,Random Forest,month,0.019365332100571137
+1,Random Forest,category,0.006409728046220669
+1,LightGBM,lag1,57.0
+1,LightGBM,lag2,25.0
+1,LightGBM,lag3,0.0
+1,LightGBM,lag7,12.0
+1,LightGBM,lag14,0.0
+1,LightGBM,lag21,3.0
+1,LightGBM,lag28,34.0
+1,LightGBM,mean7,88.0
+1,LightGBM,std7,11.0
+1,LightGBM,sale_ratio7,19.0
+1,LightGBM,mean14,76.0
+1,LightGBM,std14,16.0
+1,LightGBM,sale_ratio14,0.0
+1,LightGBM,mean28,57.0
+1,LightGBM,std28,36.0
+1,LightGBM,sale_ratio28,7.0
+1,LightGBM,max7,1.0
+1,LightGBM,trend,23.0
+1,LightGBM,zero28,0.0
+1,LightGBM,weekend,20.0
+1,LightGBM,days_since_sale,10.0
+1,LightGBM,dow,256.0
+1,LightGBM,month,161.0
+1,LightGBM,category,48.0
+7,Random Forest,lag1,0.0014438860672344128
+7,Random Forest,lag2,0.0005789174994783424
+7,Random Forest,lag3,0.00033683858246370374
+7,Random Forest,lag7,0.000640049069740327
+7,Random Forest,lag14,0.0002684987269771191
+7,Random Forest,lag21,0.0002452443922362121
+7,Random Forest,lag28,0.00048289878445014465
+7,Random Forest,mean7,0.6323663910494844
+7,Random Forest,std7,0.0019406617678406949
+7,Random Forest,sale_ratio7,0.0004040422732284868
+7,Random Forest,mean14,0.05092168125387098
+7,Random Forest,std14,0.0070988913780174155
+7,Random Forest,sale_ratio14,0.0015833973212672383
+7,Random Forest,mean28,0.08562204784708022
+7,Random Forest,std28,0.12352736704920966
+7,Random Forest,sale_ratio28,0.0067851020724089585
+7,Random Forest,max7,0.0015116245041562457
+7,Random Forest,trend,0.004908528985070509
+7,Random Forest,zero28,0.006092089924244481
+7,Random Forest,weekend,0.00011420611335086667
+7,Random Forest,days_since_sale,0.00035491006563413295
+7,Random Forest,dow,0.0009254774521066616
+7,Random Forest,month,0.0545099577602325
+7,Random Forest,category,0.017337290060216167
+7,LightGBM,lag1,29.0
+7,LightGBM,lag2,12.0
+7,LightGBM,lag3,0.0
+7,LightGBM,lag7,1.0
+7,LightGBM,lag14,0.0
+7,LightGBM,lag21,0.0
+7,LightGBM,lag28,1.0
+7,LightGBM,mean7,109.0
+7,LightGBM,std7,2.0
+7,LightGBM,sale_ratio7,15.0
+7,LightGBM,mean14,84.0
+7,LightGBM,std14,21.0
+7,LightGBM,sale_ratio14,8.0
+7,LightGBM,mean28,54.0
+7,LightGBM,std28,79.0
+7,LightGBM,sale_ratio28,55.0
+7,LightGBM,max7,7.0
+7,LightGBM,trend,22.0
+7,LightGBM,zero28,0.0
+7,LightGBM,weekend,0.0
+7,LightGBM,days_since_sale,8.0
+7,LightGBM,dow,0.0
+7,LightGBM,month,349.0
+7,LightGBM,category,104.0
+14,Random Forest,lag1,0.000672476552878027
+14,Random Forest,lag2,0.000365686926761302
+14,Random Forest,lag3,0.00010794851223020471
+14,Random Forest,lag7,9.563277671379703e-05
+14,Random Forest,lag14,0.00011660268183610958
+14,Random Forest,lag21,0.00012290280452945492
+14,Random Forest,lag28,0.0006961061952747292
+14,Random Forest,mean7,0.5206163944775136
+14,Random Forest,std7,0.0024102227085467964
+14,Random Forest,sale_ratio7,0.0002717935462250463
+14,Random Forest,mean14,0.11513277114736535
+14,Random Forest,std14,0.005637171012750756
+14,Random Forest,sale_ratio14,0.0031169288907769346
+14,Random Forest,mean28,0.11009264495973271
+14,Random Forest,std28,0.1005720938497941
+14,Random Forest,sale_ratio28,0.006427695248548308
+14,Random Forest,max7,0.0011544827039425263
+14,Random Forest,trend,0.008899685275861675
+14,Random Forest,zero28,0.005221320225501401
+14,Random Forest,weekend,6.689621481928391e-05
+14,Random Forest,days_since_sale,0.0005015890681139977
+14,Random Forest,dow,0.0002979795798313951
+14,Random Forest,month,0.06719442659388583
+14,Random Forest,category,0.050208548046566624
+14,LightGBM,lag1,26.0
+14,LightGBM,lag2,8.0
+14,LightGBM,lag3,0.0
+14,LightGBM,lag7,0.0
+14,LightGBM,lag14,0.0
+14,LightGBM,lag21,0.0
+14,LightGBM,lag28,1.0
+14,LightGBM,mean7,82.0
+14,LightGBM,std7,7.0
+14,LightGBM,sale_ratio7,18.0
+14,LightGBM,mean14,64.0
+14,LightGBM,std14,20.0
+14,LightGBM,sale_ratio14,17.0
+14,LightGBM,mean28,48.0
+14,LightGBM,std28,72.0
+14,LightGBM,sale_ratio28,53.0
+14,LightGBM,max7,1.0
+14,LightGBM,trend,21.0
+14,LightGBM,zero28,1.0
+14,LightGBM,weekend,0.0
+14,LightGBM,days_since_sale,8.0
+14,LightGBM,dow,1.0
+14,LightGBM,month,358.0
+14,LightGBM,category,154.0
+30,Random Forest,lag1,0.0008233345737823431
+30,Random Forest,lag2,0.00014017434495623937
+30,Random Forest,lag3,6.70756085488127e-05
+30,Random Forest,lag7,0.00014283854431721788
+30,Random Forest,lag14,5.251524500277576e-05
+30,Random Forest,lag21,0.0002420121104723606
+30,Random Forest,lag28,0.0002694646227491486
+30,Random Forest,mean7,0.4714694617541344
+30,Random Forest,std7,0.002964642272775568
+30,Random Forest,sale_ratio7,0.0005786810894699347
+30,Random Forest,mean14,0.07523866332238996
+30,Random Forest,std14,0.009329224435021264
+30,Random Forest,sale_ratio14,0.0017541854583063593
+30,Random Forest,mean28,0.09671539081088774
+30,Random Forest,std28,0.0448303568664481
+30,Random Forest,sale_ratio28,0.009288964336248973
+30,Random Forest,max7,0.0016130978228306731
+30,Random Forest,trend,0.011019256039980831
+30,Random Forest,zero28,0.007679987069602922
+30,Random Forest,weekend,7.585825184301949e-06
+30,Random Forest,days_since_sale,2.8188732575932474e-05
+30,Random Forest,dow,9.79518883876604e-05
+30,Random Forest,month,0.12471514622780921
+30,Random Forest,category,0.14093180099811722
+30,LightGBM,lag1,18.0
+30,LightGBM,lag2,1.0
+30,LightGBM,lag3,0.0
+30,LightGBM,lag7,0.0
+30,LightGBM,lag14,0.0
+30,LightGBM,lag21,0.0
+30,LightGBM,lag28,4.0
+30,LightGBM,mean7,68.0
+30,LightGBM,std7,2.0
+30,LightGBM,sale_ratio7,8.0
+30,LightGBM,mean14,48.0
+30,LightGBM,std14,21.0
+30,LightGBM,sale_ratio14,31.0
+30,LightGBM,mean28,54.0
+30,LightGBM,std28,63.0
+30,LightGBM,sale_ratio28,37.0
+30,LightGBM,max7,2.0
+30,LightGBM,trend,20.0
+30,LightGBM,zero28,1.0
+30,LightGBM,weekend,0.0
+30,LightGBM,days_since_sale,3.0
+30,LightGBM,dow,0.0
+30,LightGBM,month,330.0
+30,LightGBM,category,249.0

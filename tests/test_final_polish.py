@@ -241,3 +241,16 @@ def test_count_up_down_and_exact_full_issue(operational):
         )
         with pytest.raises(ValueError):
             reject(operational, "manager", mid)
+
+
+def test_sales_period(operational):
+    date = operational.execute(
+        "SELECT date(min(date)) FROM historical.sales WHERE store_id='STR-1006'"
+    ).fetchone()[0]
+    actual = business_totals(operational, "staff", start=date, end=date)
+    expected = operational.execute(
+        "SELECT SUM(revenue) FROM historical.sales WHERE store_id='STR-1006' AND date(date)=?",
+        (date,),
+    ).fetchone()[0]
+    assert actual["revenue"] == pytest.approx(expected)
+    assert business_totals(operational, "staff", start="2099-01-01")["revenue"] == 0

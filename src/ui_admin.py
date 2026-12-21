@@ -69,6 +69,13 @@ def product_editor(ctx):
         active = st.checkbox(
             "Đang kinh doanh", value=bool(old.get("active", 1)), key=prefix + "active"
         )
+        confirmed = (
+            existing
+            and old.get("active")
+            and st.checkbox(
+                "Xác nhận nếu ngừng kinh doanh sản phẩm này", key=prefix + "confirm"
+            )
+        )
         submitted = st.form_submit_button(
             "Lưu sản phẩm", type="primary", key="product_submit"
         )
@@ -80,6 +87,11 @@ def product_editor(ctx):
             active=int(active),
             **refs,
         )
+        if existing and old.get("active") and not active and not confirmed:
+            st.warning(
+                "Vui lòng xác nhận ngừng kinh doanh. Lịch sử giao dịch sẽ được giữ lại."
+            )
+            return
         action(lambda: save_product(ctx.con, ctx.user, values, existing))
     st.caption(
         "Bỏ chọn “Đang kinh doanh” để xóa mềm và giữ lịch sử. SKU mới chưa có lịch sử ML hoặc tồn kho; hãy kiểm kê trước."

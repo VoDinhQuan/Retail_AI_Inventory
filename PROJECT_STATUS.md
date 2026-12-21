@@ -1,3 +1,11 @@
+# Cập nhật liên kết và trải nghiệm
+
+Cảnh báo mở phiếu điền sẵn trong Giao dịch kho, cần bấm Tạo phiếu chờ duyệt để ghi. Ngưỡng và lịch sử theo cặp SKU–kho. Tải CSV sản phẩm cùng các cột đang xem. Kỳ lịch sử trên Tổng quan tách khỏi sổ kho UTC. Đọc [hướng dẫn thao tác](docs/USER_GUIDE.md) và [kiểm thử](docs/TEST_REPORT.md). Các phần bên dưới ghi nhận các mốc trước đó.
+
+# Liên kết tồn kho và đề xuất nhập
+
+Đã tích hợp vào Dashboard và Cảnh báo trên nhánh upgrade/smart-inventory. [Hướng dẫn demo](docs/USER_GUIDE.md#quy-trình-bổ-sung-hàng-theo-kho). 63 ca pytest đạt và luồng hai phiên AppTest đạt riêng. Hai bảng bổ sung tạo khi ghi lần đầu là stock_limits (ngưỡng riêng cho SKU và kho) và count_marks (mốc sổ lúc lập kiểm kê). Phiếu kiểm kê cũ không có mốc sổ chỉ đối chiếu số dư nếu có ảnh chụp. Không thay mô hình, tệp thực nghiệm, giao diện chủ đề hoặc sidebar.
+
 # Cập nhật 21/12/2026
 
 Đã chạy review21, alternative21, inventory21, sensitivity21 và EDA. Moving Average vẫn được Validation chọn. 58 ca pytest đạt và một AppTest bổ sung đạt riêng. Không thay cơ sở dữ liệu gốc. Đọc [kế hoạch và việc còn mở](docs/IMPLEMENTATION_PLAN.md), [đối chiếu](docs/REQUIREMENTS_CHECKLIST.md), [thay đổi](docs/CHANGELOG.md) và [kiểm thử](docs/TEST_REPORT.md). Phần dưới là báo cáo cũ, quy tắc ROP và số ca kiểm thử đã được cập nhật ở trên.

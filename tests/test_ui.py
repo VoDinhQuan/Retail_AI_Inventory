@@ -165,28 +165,102 @@ def test_batch_and_report(app):
         store = con.execute("""SELECT store_id FROM operational_stock
             JOIN products USING(product_id) WHERE active=1 GROUP BY store_id
             HAVING count(*)>=2 LIMIT 1""").fetchone()[0]
-        items = con.execute("""SELECT product_id,qty FROM operational_stock
+        items = con.execute(
+            """SELECT product_id,qty FROM operational_stock
             JOIN products USING(product_id) WHERE active=1 AND store_id=? LIMIT 2""",
-            (store,)).fetchall()
+            (store,),
+        ).fetchall()
     app.session_state["user"] = "manager"
     app.run()
     app.radio(key="navigation").set_value("Giao dịch kho").run()
     app.selectbox(key="move_source").set_value(store)
     app.selectbox(key="move_product").set_value(items[0][0])
     app.number_input(key="move_qty").set_value(2)
-    app.text_area(key="extra_lines").set_value(items[1][0]+",3")
+    app.text_area(key="extra_lines").set_value(items[1][0] + ",3")
     app.button(key="move_submit").click().run()
     assert not app.exception and not app.error
     app.session_state["movement_tabs"] = "Lịch sử và duyệt phiếu"
     app.run()
     assert not app.exception
     app.button(key="approve_submit").click().run()
+    assert app.warning and not app.exception
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
+        for pid, before in items:
+            assert (
+                con.execute(
+                    "SELECT qty FROM operational_stock WHERE store_id=? AND product_id=?",
+                    (store, pid),
+                ).fetchone()[0]
+                == before
+            )
+    app.checkbox(key=f"confirm_{app.selectbox(key='approve_id').value}").check()
+    app.button(key="approve_submit").click().run()
     assert not app.exception and not app.error
     with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
-        for (pid, before), qty in zip(items,[2,3]):
-            assert con.execute("SELECT qty FROM operational_stock WHERE store_id=? AND product_id=?",
-                               (store,pid)).fetchone()[0] == before+qty
+        for (pid, before), qty in zip(items, [2, 3]):
+            assert (
+                con.execute(
+                    "SELECT qty FROM operational_stock WHERE store_id=? AND product_id=?",
+                    (store, pid),
+                ).fetchone()[0]
+                == before + qty
+            )
     app.session_state["movement_tabs"] = "Báo cáo nhập – xuất – tồn"
     app.run()
-    app.date_input(key="ledger_start").set_value(date(2020,1,1)).run()
+    app.date_input(key="ledger_start").set_value(date(2020, 1, 1)).run()
     assert not app.error and not app.exception
+
+
+def test_smart_dashboard_request(app):
+    import os
+    import sqlite3
+    from src.operations import set_limits
+
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as c:
+        pid = c.execute(
+            """SELECT product_id FROM operational_stock JOIN products USING(product_id)
+            WHERE store_id='STR-1006' AND active=1 AND product_id NOT IN
+            (SELECT product_id FROM movements WHERE status='pending') LIMIT 1"""
+        ).fetchone()[0]
+        c.execute(
+            "UPDATE operational_stock SET qty=10 WHERE product_id=? AND store_id='STR-1006'",
+            (pid,),
+        )
+        c.commit()
+        set_limits(c, "manager", pid, "STR-1006", 10, 60)
+    app.session_state["user"] = "staff"
+    app.run()
+    assert not app.exception
+    app.selectbox(key="home_sku").set_value(pid).run()
+    tag = "home_STR-1006_" + pid
+    app.button(key=tag + "_request").click().run()
+    assert not app.exception and not app.error
+    assert app.radio(key="navigation").value == "Giao dịch kho"
+    assert app.selectbox(key="move_product").value == pid
+    assert app.selectbox(key="move_source").value == "STR-1006"
+    assert app.number_input(key="move_qty").value == 50
+    assert "60" in app.text_input(key="move_note").value
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as c:
+        assert not c.execute(
+            "SELECT id FROM movements WHERE product_id=? AND status='pending'", (pid,)
+        ).fetchall()
+    app.button(key="move_submit").click().run()
+    assert not app.exception and not app.error
+    app.radio(key="navigation").set_value("Tổng quan cửa hàng").run()
+    assert not any(w.key == tag + "_request" for w in app.button)
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as c:
+        assert (
+            c.execute(
+                """SELECT qty FROM movements WHERE kind='IN' AND status='pending'
+            AND product_id=? AND store_id='STR-1006'""",
+                (pid,),
+            ).fetchall()
+            == [(50,)]
+        )
+        assert (
+            c.execute(
+                "SELECT qty FROM operational_stock WHERE product_id=? AND store_id='STR-1006'",
+                (pid,),
+            ).fetchone()[0]
+            == 10
+        )

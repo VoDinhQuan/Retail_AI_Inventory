@@ -61,13 +61,14 @@ def inventory_view(con, user, store=None):
     return frame
 
 
-def business_totals(con, user, store=None):
+def business_totals(con, user, store=None, start=None, end=None):
     store = authorized_store(con, user, store)
     row = con.execute(
         """SELECT COALESCE(SUM(gross_sales),0),COALESCE(SUM(returns),0),
         COALESCE(SUM(net_sales),0),COALESCE(SUM(revenue),0),COALESCE(SUM(cogs),0)
-        FROM historical.sales WHERE (? IS NULL OR store_id=?)""",
-        (store, store),
+        FROM historical.sales WHERE (? IS NULL OR store_id=?)
+        AND substr(date,1,10) BETWEEN ? AND ?""",
+        (store, store, str(start or "0001-01-01"), str(end or "9999-12-31")),
     ).fetchone()
     gross, returned, net, revenue, cogs = row
     return dict(
@@ -177,7 +178,7 @@ def alert_view(
                 forecast=float(daily[: row_lead + review].sum()),
                 **recommendation(
                     stock, daily, row_lead, int(review), safety, periodic=True
-                )
+                ),
             )
             record["reason"] = (
                 "Thiếu trong Lead Time"
@@ -225,4 +226,64 @@ def alert_view(
                 "order",
             ]
         )
+    )
+
+
+def live_stock(con, user, store=None, pid=None):
+    """Tồn thực ghi nhận và phiếu chờ tách biệt, không dùng dự báo đã hết hạn."""
+    from src.operations import has_limits
+
+    store = authorized_store(con, user, store)
+    limits = (
+        "stock_limits"
+        if has_limits(con)
+        else "(SELECT NULL product_id,NULL store_id,NULL minimum,NULL target WHERE 0)"
+    )
+    frame = pd.read_sql_query(
+        f"""
+        WITH pairs AS (
+          SELECT product_id,store_id FROM operational_stock
+          UNION SELECT product_id,store_id FROM store_products
+        ), pending AS (
+          SELECT product_id,COALESCE(destination,store_id) store_id,sum(qty) pending_qty
+          FROM movements WHERE status='pending' AND kind IN ('IN','TRANSFER') GROUP BY 1,2
+        ), outgoing AS (
+          SELECT product_id,store_id,sum(qty) reserved FROM movements
+          WHERE status='pending' AND kind IN ('OUT','TRANSFER') GROUP BY 1,2
+        )
+        SELECT product_id,store_id,description,qty stock,minimum,target,
+               COALESCE(pending_qty,0) pending_qty,COALESCE(reserved,0) reserved
+        FROM pairs JOIN products USING(product_id)
+        LEFT JOIN operational_stock USING(product_id,store_id)
+        LEFT JOIN {limits} USING(product_id,store_id)
+        LEFT JOIN pending USING(product_id,store_id)
+        LEFT JOIN outgoing USING(product_id,store_id)
+        WHERE active=1 AND (:store IS NULL OR store_id=:store) AND (:pid IS NULL OR product_id=:pid)
+    """,
+        con,
+        params={"store": store, "pid": pid},
+    )
+    for col in ["stock", "minimum", "target"]:
+        frame[col] = pd.to_numeric(frame[col])
+    known = frame.stock.notna() & frame.target.notna()
+    low = known & frame.stock.le(frame.minimum)
+    empty = frame.stock.eq(0)
+    frame["status"] = np.select(
+        [empty, low, frame.stock.gt(frame.target), known],
+        ["Hết hàng", "Sắp hết hàng", "Tồn dư", "An toàn"],
+        default="Thiếu dữ liệu",
+    )
+    frame["risk"] = np.select(
+        [empty, low, known], ["Cao", "Trung bình", "Thấp"], default="Chưa đánh giá"
+    )
+    frame["order"] = (
+        (frame.target - frame.stock - frame.pending_qty)
+        .clip(lower=0)
+        .where(low, 0)
+        .where(known)
+    )
+    frame["excess_units"] = (frame.stock - frame.target - frame.reserved).clip(lower=0)
+    frame["processing"] = np.where(frame.pending_qty.gt(0), "Đang chờ nhập hàng", "")
+    return frame.sort_values(
+        ["order", "stock"], ascending=[False, True], na_position="last"
     )

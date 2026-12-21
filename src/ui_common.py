@@ -123,6 +123,10 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
         "risk": "Rủi ro",
         "safety": "Tồn an toàn",
         "rop": "Điểm đặt hàng",
+        "pending_qty": "Chờ nhập",
+        "processing": "Xử lý",
+        "reserved": "Chờ xuất",
+        "minimum": "Ngưỡng tối thiểu",
         "target": "Tồn mục tiêu",
         "order": "Lượng đề xuất",
         "excess_units": "Lượng dư mục tiêu",
@@ -233,6 +237,9 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
                     "order",
                     "safety",
                     "rop",
+                    "minimum",
+                    "reserved",
+                    "pending_qty",
                     "target",
                     "replenishment_gap",
                     "lead_days",
@@ -321,14 +328,21 @@ def download(frame, name):
 
 def action(fn):
     try:
-        fn()
+        result = fn()
     except sqlite3.Error:
         st.error("Không thể lưu. Kiểm tra dữ liệu trùng, ràng buộc hoặc khóa ghi.")
         return
     except ValueError as exc:
         st.error(str(exc))
         return
-    st.session_state["notice"] = "Đã lưu thay đổi."
+    if type(result) is int:
+        st.session_state.pop("linked_draft", None)
+        st.session_state["reset_movement"] = True
+    st.session_state["notice"] = (
+        f"Đã tạo phiếu #{result} chờ duyệt. Tồn kho chưa thay đổi."
+        if type(result) is int
+        else "Đã lưu thay đổi."
+    )
     st.rerun()
 
 

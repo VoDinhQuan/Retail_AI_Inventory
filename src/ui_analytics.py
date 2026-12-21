@@ -64,11 +64,41 @@ def forecasts(ctx):
 
     stock, known, total = ctx.con.execute(
         """SELECT sum(qty),count(qty),count(*)
-        FROM store_products LEFT JOIN operational_stock USING(product_id,store_id)
+        FROM (SELECT product_id,store_id FROM store_products UNION SELECT product_id,store_id FROM operational_stock)
+        LEFT JOIN operational_stock USING(product_id,store_id)
         WHERE product_id=?""",
         (pid,),
     ).fetchone()
+    st.caption(
+        f"{pid} · {names.get(pid,pid)} · Bán bình quân 28 ngày cuối {history.actual.tail(28).mean():.2f} đơn vị/ngày · Tồn đã biết {stock if known else '—'} tại {known}/{total} kho"
+    )
+    totals = []
+    for method, series in frame[frame.product_id.eq(pid)].groupby("model"):
+        values = series.sort_values("date").forecast
+        totals.append(
+            {
+                "Phương pháp": method,
+                **{
+                    f"{n} ngày": values.head(n).sum() if len(values) >= n else None
+                    for n in (7, 14, 30)
+                },
+            }
+        )
+    show(pd.DataFrame(totals), "Tổng dự báo lịch sử toàn hệ thống")
+    scores = ctx.history(
+        "SELECT model,WAPE FROM metrics WHERE split='validation' AND horizon=? AND WAPE IS NOT NULL ORDER BY WAPE,model",
+        (horizon,),
+    )
+    if not scores.empty:
+        best = scores.iloc[0]
+        st.caption(
+            f"Đang xem {model}. Với {horizon} ngày, {best.model} có WAPE thấp nhất trên tập xác thực gốc ({best.WAPE:.2f}%). Số liệu gộp không dùng để đặt hàng cho từng kho."
+        )
     if known and known == total:
+        gap = max(0, pred.forecast.sum() - stock)
+        st.info(
+            f"Nếu không nhận thêm hàng, với tồn demo {stock} và dự báo lịch sử {pred.forecast.sum():.1f} trong {horizon} ngày, lượng thiếu ước tính là {gap:.1f}."
+        )
         daily = (
             frame[frame.product_id.eq(pid) & frame.model.eq(model)]
             .sort_values("date")
@@ -87,7 +117,7 @@ def forecasts(ctx):
                 else "Chưa thiếu trong kỳ"
             )
             st.caption(
-                f"Tồn demo {stock} · đủ {r['coverage_days']} ngày trong chuỗi · thiếu từ {shortage} · đề xuất {r['order']} đơn vị. Giả định giao 7 ngày, kiểm tra 7 ngày, đệm 25%, dùng chuỗi đầy đủ."
+                f"Rủi ro {r['risk']} · Tồn demo {stock} · đủ {r['coverage_days']} ngày trong chuỗi · thiếu từ {shortage} · đề xuất {r['order']} đơn vị. Giả định giao 7 ngày, kiểm tra 7 ngày, đệm 25%, dùng chuỗi đầy đủ."
             )
     else:
         st.caption(
@@ -208,10 +238,15 @@ def evaluation(ctx, pid, model, horizon):
 
 
 def alerts(ctx):
-    from src.reporting import alert_view
+    from src.reporting import alert_view, live_stock
+    from src.ui_inventory import replenishment
+
+    st.subheader("Bổ sung hàng theo tồn tại kho")
+    replenishment(ctx, live_stock(ctx.con, ctx.user, ctx.store), "alerts")
+    st.subheader("Kịch bản dự báo lịch sử")
 
     st.caption(
-        "Dự báo lịch sử; tồn demo có thể đã đổi. Không có hàng đang đặt hoặc nhu cầu tồn đọng thực tế."
+        "Chỉ để đối chiếu lịch sử, không dùng lập phiếu. Kịch bản giả định chưa có hàng về."
     )
     suppliers = ctx.query("SELECT name,lead_days FROM suppliers ORDER BY name")
     if suppliers.empty:
@@ -242,7 +277,14 @@ def alerts(ctx):
     if lead + review > 30:
         st.warning("Lead Time + review vượt dự báo 30 ngày; không tự suy diễn đề xuất.")
     frame = alert_view(ctx.con, ctx.user, ctx.store, lead, review, buffer / 100)
-    frame = frame[frame.supplier.eq(supplier)]
+    frame = frame[frame.supplier.eq(supplier)].copy()
+    if "stockout_day" in frame:
+        last = ctx.con.execute(
+            "SELECT date(max(date)) FROM historical.sales"
+        ).fetchone()[0]
+        frame["Ngày thiếu (kịch bản)"] = (
+            pd.Timestamp(last) + pd.to_timedelta(frame.stockout_day, unit="D")
+        ).dt.strftime("%d/%m/%Y")
     risk_col, state_col = st.columns(2)
     risk = risk_col.selectbox(
         "Lọc mức rủi ro",
@@ -272,7 +314,7 @@ def alerts(ctx):
     )
     download(frame, "de_xuat_nhap")
     st.caption(
-        "Giả định hôm nay là kỳ kiểm tra tại mốc dữ liệu. Đặt ngay phần thiếu đến mức mục tiêu, ROP chỉ để tham khảo. SKU ngừng kinh doanh không đặt; ô trống nghĩa là chưa đủ dữ liệu. Khoảng bù mục tiêu chưa phải đơn đặt hàng. Mọi số ngày đều tính từ mốc lịch sử, không phải hôm nay."
+        "Giả định kiểm tra tại mốc dữ liệu. Đặt ngay phần thiếu đến mức mục tiêu, ROP chỉ để tham khảo. SKU ngừng kinh doanh không đặt; ô trống nghĩa là chưa đủ dữ liệu. Khoảng bù mục tiêu chưa phải đơn đặt hàng. Mọi số ngày đều tính từ mốc lịch sử, không phải hôm nay."
     )
 
 

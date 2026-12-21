@@ -48,7 +48,7 @@ def brand():
     )
 
 
-def page_header(title, icon, store):
+def page_header(title, icon, store, latest):
     st.title(
         "Sản phẩm & tồn kho" if title == "Sản phẩm và tồn kho" else title,
         icon=f":material/{icon}:",
@@ -66,7 +66,7 @@ def page_header(title, icon, store):
         )
     )
     st.caption(
-        f"{'Toàn hệ thống' if store is None else store} · Lịch sử đến 24/04/2026 · Tồn vận hành demo"
+        f"{'Toàn hệ thống' if store is None else store} · Lịch sử đến {latest} · Tồn vận hành demo"
     )
 
 
@@ -91,12 +91,26 @@ def metric_row(items, group):
 
 def status_style(value):
     """Colors supplement the existing Vietnamese state labels."""
+    if value == "Tồn dư":
+        return "background-color:#EFF6FF;color:#1D4ED8"
     if value in ("Cao", "Hết hàng", "Từ chối"):
         return "background-color:#FEF2F2;color:#991B1B;font-weight:600"
-    if value in ("Trung bình", "Chờ duyệt", "Cần kiểm tra", "Hàng chậm bán"):
+    if value in (
+        "Sắp hết hàng",
+        "Trung bình",
+        "Chờ duyệt",
+        "Cần kiểm tra",
+        "Hàng chậm bán",
+    ):
         return "background-color:#FFFBEB;color:#92400E;font-weight:600"
-    if value in ("Thấp", "Còn hàng", "Đã duyệt"):
+    if value in ("An toàn", "Thấp", "Còn hàng", "Đã duyệt"):
         return "background-color:#ECFDF5;color:#065F46;font-weight:600"
-    if value in ("Chưa đánh giá", "Chưa biết tồn", "Chưa gắn kho", "Ngừng kinh doanh"):
+    if value in (
+        "Thiếu dữ liệu",
+        "Chưa đánh giá",
+        "Chưa biết tồn",
+        "Chưa gắn kho",
+        "Ngừng kinh doanh",
+    ):
         return "background-color:#F1F5F9;color:#475569"
     return ""
