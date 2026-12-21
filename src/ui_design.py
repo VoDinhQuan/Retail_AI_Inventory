@@ -23,7 +23,7 @@ def apply_theme():
     """Scope optional CSS to authored markup and public widget-key classes."""
     st.html("""<style>
     .retail-brand{display:flex;gap:12px;align-items:center;padding:4px 0 16px}
-    .retail-brand-mark{display:grid;place-items:center;background:#2563EB;border-radius:10px;width:40px;height:40px;color:white;font-weight:800;font-size:23px}
+    .retail-brand-mark{display:grid;place-items:center;background:#2563EB;border-radius:10px;flex:0 0 40px;height:40px;color:white;font-weight:800;font-size:23px}
     .retail-brand-name{color:#FFFFFF;font-size:20px;font-weight:700;line-height:1.2}
     .retail-brand-caption{font-size:10px;letter-spacing:.1em;color:#CBD5E1;margin-top:5px}
     .st-key-login_panel{background:#FFFFFF;border-radius:16px;padding:28px;min-height:auto}
@@ -44,7 +44,7 @@ def apply_theme():
 
 def brand():
     st.html(
-        '<div class="retail-brand"><div class="retail-brand-mark" aria-hidden="true">R</div><div><div class="retail-brand-name">Retail AI</div><div class="retail-brand-caption">INVENTORY INTELLIGENCE</div></div></div>'
+        '<div class="retail-brand" translate="no"><div class="retail-brand-mark" aria-hidden="true">R</div><div><div class="retail-brand-name">Retail AI</div><div class="retail-brand-caption">QUẢN LÝ TỒN KHO</div></div></div>'
     )
 
 
@@ -52,18 +52,6 @@ def page_header(title, icon, store, latest):
     st.title(
         "Sản phẩm & tồn kho" if title == "Sản phẩm và tồn kho" else title,
         icon=f":material/{icon}:",
-    )
-    descriptions = {
-        "Sản phẩm và tồn kho": "Theo dõi danh mục sản phẩm và tình trạng hàng hóa tại cửa hàng.",
-        "Giao dịch kho": "Lập phiếu, duyệt giao dịch và đối soát sổ kho.",
-        "Quản trị": "Quản lý hàng hóa, nhà cung cấp và tài khoản nhân viên.",
-        "Dự báo và tối ưu tồn kho": "So sánh dự báo, đánh giá rủi ro và lựa chọn chính sách nhập hàng.",
-        "Cảnh báo và đề xuất nhập hàng": "Xem rủi ro và số lượng cần bổ sung theo kho.",
-    }
-    st.caption(
-        descriptions.get(
-            title, "Theo dõi doanh thu, lượng bán và sức khỏe hàng tồn kho."
-        )
     )
     st.caption(
         f"{'Toàn hệ thống' if store is None else store} · Lịch sử đến {latest} · Tồn vận hành demo"
