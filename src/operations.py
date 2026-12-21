@@ -1,3 +1,4 @@
+from src.replenishment import setup, sync
 import hashlib,hmac,secrets
 
 def hash_password(password):
@@ -5,6 +6,7 @@ def hash_password(password):
 def verify(password, encoded):
     salt,expected=encoded.split(':'); return hmac.compare_digest(expected,hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),200000).hex())
 def initialize(con,snap):
+    setup(con)
     con.executescript('''CREATE TABLE users(username TEXT PRIMARY KEY,password_hash TEXT NOT NULL,role TEXT CHECK(role IN ('manager','staff')),store_id TEXT,active INTEGER DEFAULT 1);
     CREATE TABLE operational_stock(product_id TEXT,store_id TEXT,qty INTEGER NOT NULL CHECK(qty>=0),PRIMARY KEY(product_id,store_id));
     CREATE TABLE movements(id INTEGER PRIMARY KEY,kind TEXT CHECK(kind IN ('IN','OUT','COUNT','TRANSFER')),product_id TEXT,store_id TEXT,destination TEXT,qty INTEGER CHECK(qty>=0),status TEXT DEFAULT 'pending',created_by TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,approved_by TEXT,approved_at TEXT,before_qty INTEGER,after_qty INTEGER,note TEXT);''')
@@ -23,7 +25,10 @@ def create(con,user,kind,p,s,qty,destination=None,note=''):
     if not con.execute('SELECT 1 FROM products WHERE product_id=? AND active=1',(p,)).fetchone(): raise ValueError('SKU không hoạt động')
     if not con.execute('SELECT 1 FROM stores WHERE store_id=?',(s,)).fetchone(): raise ValueError('Kho không hợp lệ')
     if kind=='TRANSFER' and (s==destination or not con.execute('SELECT 1 FROM stores WHERE store_id=?',(destination,)).fetchone()): raise ValueError('Kho nhận không hợp lệ')
-    with con: con.execute('INSERT INTO movements(kind,product_id,store_id,destination,qty,created_by,note) VALUES(?,?,?,?,?,?,?)',(kind,p,s,destination,qty,user,note))
+    with con:
+        con.execute('INSERT INTO movements(kind,product_id,store_id,destination,qty,created_by,note) VALUES(?,?,?,?,?,?,?)',(kind,p,s,destination,qty,user,note))
+        if kind in ('IN','TRANSFER'):
+            sync(con,destination or s,p)
 def approve(con,user,mid):
     if actor(con,user)[0]!='manager':raise ValueError('Chỉ quản lý được duyệt')
     with con:
@@ -38,3 +43,6 @@ def approve(con,user,mid):
             if dest is None: raise ValueError('Kho nhận cần kiểm kê trước')
             con.execute('UPDATE operational_stock SET qty=? WHERE product_id=? AND store_id=?',(dest[0]+q,p,d))
         con.execute('INSERT INTO operational_stock VALUES(?,?,?) ON CONFLICT(product_id,store_id) DO UPDATE SET qty=excluded.qty',(p,s,after));con.execute("UPDATE movements SET status='approved',approved_by=?,approved_at=CURRENT_TIMESTAMP,before_qty=?,after_qty=? WHERE id=?",(user,before,after,mid))
+        sync(con,s,p)
+        if kind == 'TRANSFER':
+            sync(con,d,p)
