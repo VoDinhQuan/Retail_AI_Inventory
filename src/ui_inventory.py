@@ -335,19 +335,22 @@ def overview(ctx):
                 " · ".join(comments) + f" so với kỳ trước ({(end-start).days+1} ngày)."
             )
         excess = alerts.get("excess_units", pd.Series(dtype=float)).gt(0).sum()
-        st.caption(
-            f"{alerts.status.eq('Hết hàng').sum()} hết hàng · {alerts.status.eq('Sắp hết hàng').sum()} sắp hết · {excess} dư sau giữ chỗ · {alerts.order.gt(0).sum()} cần bổ sung · {pending.document_id.nunique()} phiếu chờ duyệt"
-        )
+        st.subheader("Việc cần xử lý")
         buttons = st.columns(4)
-        for button, status in zip(buttons, ["Hết hàng", "Sắp hết hàng", "Tồn dư"]):
+        for button, status, count in zip(
+            buttons, ["Hết hàng", "Sắp hết hàng", "Tồn dư"],
+            [alerts.status.eq("Hết hàng").sum(), alerts.status.eq("Sắp hết hàng").sum(),
+             alerts.status.eq("Tồn dư").sum()],
+        ):
             button.button(
-                status,
-                on_click=open_stock_filter,
-                args=(status,),
-                key="goto_" + status,
-                width="stretch",
+                f"{status} · {count:,}", on_click=open_stock_filter,
+                args=(status,), key="goto_" + status, width="stretch",
             )
-        buttons[3].button("Phiếu chờ", on_click=open_pending, width="stretch")
+        buttons[3].button(
+            f"Phiếu chờ · {pending.document_id.nunique():,}",
+            on_click=open_pending, width="stretch",
+        )
+        st.caption(f"{alerts.order.gt(0).sum():,} cặp SKU–kho cần bổ sung · {excess:,} dư sau giữ chỗ")
         with st.expander("Ưu tiên nhập và phiếu chờ duyệt"):
             replenishment(ctx, alerts, "home")
             show(pending, "Dòng chờ duyệt")
@@ -485,7 +488,8 @@ def products(ctx):
             "products",
         )
         with st.container(border=True, key="ui_card_product_filters"):
-            term = st.text_input(
+            search, c3 = st.columns([2, 1])
+            term = search.text_input(
                 "Tìm mã hoặc tên sản phẩm",
                 key="products_search",
                 placeholder="Nhập mã SKU hoặc mô tả sản phẩm…",
@@ -496,7 +500,7 @@ def products(ctx):
                     term, case=False, regex=False
                 )
             ]
-            c1, c2, c3, c4 = st.columns(4)
+            c1, c2, c4 = st.expander("Lọc theo ngành, danh mục và kinh doanh").columns(3)
             division = c1.selectbox(
                 "Ngành hàng",
                 ["Tất cả"] + sorted(display.division.dropna().unique()),
@@ -531,6 +535,9 @@ def products(ctx):
                 ["Tất cả", "Đang kinh doanh", "Ngừng kinh doanh"],
                 key="products_active",
             )
+            filters = [str(x) for x in (division, category, active) if x != "Tất cả"]
+            if filters:
+                st.caption("Đang lọc theo " + " · ".join(filters))
             if stock_state != "Tất cả":
                 display = display[
                     display.stock_state.eq(stock_state) | display.status.eq(stock_state)
@@ -763,7 +770,8 @@ def movement_form(ctx):
     names = dict(ctx.con.execute("SELECT product_id,description FROM products"))
     product_col, quantity_col = st.columns([3, 1])
     pid = product_col.selectbox(
-        "SKU", ids, format_func=lambda x: f"{x} · {names[x]}", key="move_product"
+        "Mã và tên sản phẩm", ids,
+        format_func=lambda x: f"{x} · {names[x] or ''}", key="move_product"
     )
     context = (kind, pid, source)
     draft = st.session_state.get("linked_draft")
@@ -851,7 +859,13 @@ def movement_form(ctx):
             if kind == "COUNT"
             else before + qty if kind == "IN" or warehouse == dest else before - qty
         )
-        st.caption(f"{warehouse} · Tồn hiện tại {before} → dự kiến {after}")
+        with st.container(key=f"stock_preview_{warehouse}", border=True):
+            st.caption(f"{warehouse} · {pid} · Dự kiến sau khi duyệt dòng này")
+            for col, label, number in zip(
+                st.columns(3), ("Tồn hiện tại", "Thay đổi", "Tồn sau duyệt"),
+                (f"{before:,}", f"{after-before:+,}", f"{after:,}"),
+            ):
+                col.metric(label, number)
         if kind == "COUNT":
             st.info(
                 f"Thừa {after-before}"
@@ -877,15 +891,18 @@ def movement_form(ctx):
             ) == st.session_state.get("count_hint"):
                 st.session_state.move_note = hint
             st.session_state.count_hint = hint
-    with st.form("movement_form"):
+    with st.form("movement_form", enter_to_submit=False):
         extra = ""
         if snapshot is None:
-            extra = st.text_area(
-                "Dòng bổ sung (mỗi dòng ghi SKU,số lượng)", key="extra_lines"
-            )
+            with st.expander("Thêm sản phẩm khác vào phiếu"):
+                extra = st.text_area(
+                    "Mỗi dòng gồm mã SKU và số lượng, cách nhau bằng dấu phẩy",
+                    placeholder="PROD-100043,5", key="extra_lines",
+                )
+                st.caption("Các dòng đã nhập vẫn được gửi khi thu gọn mục này.")
         note = st.text_input("Ghi chú", key="move_note")
         go = st.form_submit_button(
-            "Tạo phiếu chờ duyệt", type="primary", key="move_submit", disabled=blocked
+            "Tạo phiếu chờ duyệt", type="primary", key="move_submit", disabled=blocked or (kind != "COUNT" and qty == 0)
         )
     if go and not blocked:
         action(
