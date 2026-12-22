@@ -1,9 +1,11 @@
 """Kiểm tra quy tắc bằng dữ liệu nhỏ, tách khỏi thực nghiệm."""
 
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import pytest
-from src.automation import METHODS, rank_forecasts, change_text, suggested_limits
+from src.automation import METHODS, rank_forecasts, change_text, suggested_limits, sales_period_bounds
 
 FIRST = pd.Timestamp("2025-01-01")
 
@@ -68,3 +70,23 @@ def test_limits_and_comparison():
     assert suggested_limits(2, None) is None
     assert change_text("A", 5, 0) == ""
     assert change_text("A", 4, 5) == "A giảm 20.0%"
+
+
+@pytest.mark.parametrize("days,expected", [
+    (7, date(2026, 4, 18)),
+    (30, date(2026, 3, 26)),
+    (90, date(2026, 1, 25)),
+    (180, date(2025, 10, 27)),
+    (365, date(2025, 4, 25)),
+    (None, date(2024, 1, 1)),
+])
+def test_sales_period_bounds(days, expected):
+    last = date(2026, 4, 24)
+    assert sales_period_bounds(date(2024, 1, 1), last, days) == (expected, last)
+
+
+def test_sales_period_short_or_empty_history():
+    first, last = date(2026, 4, 20), date(2026, 4, 24)
+    assert sales_period_bounds(first, last, 90) == (first, last)
+    assert sales_period_bounds(last, last, 90) == (last, last)
+    assert sales_period_bounds(None, None, 90) == (None, None)

@@ -1,10 +1,22 @@
 """Quy tắc hỗ trợ quyết định. Các hàm không ghi dữ liệu."""
 
 import math
+from datetime import timedelta
 import numpy as np
 import pandas as pd
 
 METHODS = ("Moving Average", "Random Forest", "LightGBM")
+
+
+def sales_period_bounds(earliest, latest, days=None):
+    """Inclusive historical dates, anchored to the last available observation."""
+    if earliest is None or latest is None:
+        return None, None
+    if days is None:
+        return earliest, latest
+    if days < 1:
+        raise ValueError("days must be positive")
+    return max(earliest, latest - timedelta(days=days - 1)), latest
 
 
 def validation_scores(metrics, horizon):

@@ -1,6 +1,6 @@
 import math
 from datetime import timedelta
-from src.automation import suggested_limits, change_text
+from src.automation import suggested_limits, change_text, sales_period_bounds
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -238,24 +238,61 @@ def open_stock_filter(status):
         st.session_state[key] = "Tất cả"
 
 
+SALES_PERIODS = {
+    "7 ngày gần nhất": 7,
+    "30 ngày gần nhất": 30,
+    "90 ngày gần nhất": 90,
+    "180 ngày gần nhất (khoảng 6 tháng)": 180,
+    "365 ngày gần nhất (khoảng 12 tháng)": 365,
+    "Toàn bộ dữ liệu": None,
+    "Tùy chỉnh thời gian": None,
+}
+
+
+def sales_period_filter(earliest, latest):
+    if earliest is None or latest is None:
+        st.info("Chưa có lịch sử bán hàng để chọn kỳ thống kê.")
+        return None, None
+    with st.expander("Kỳ bán hàng lịch sử"):
+        period = st.selectbox(
+            "Khoảng thời gian",
+            list(SALES_PERIODS),
+            index=2,
+            key="sales_period",
+        )
+        if period == "Tùy chỉnh thời gian":
+            default_start, default_end = st.session_state.get(
+                "sales_last_range", sales_period_bounds(earliest, latest, 90)
+            )
+            left, right = st.columns(2)
+            start = left.date_input(
+                "Từ ngày bán", min(max(default_start, earliest), latest),
+                min_value=earliest, max_value=latest,
+                format="DD/MM/YYYY", key="sales_start",
+            )
+            end = right.date_input(
+                "Đến ngày bán", min(max(default_end, earliest), latest),
+                min_value=earliest, max_value=latest,
+                format="DD/MM/YYYY", key="sales_end",
+            )
+        else:
+            start, end = sales_period_bounds(earliest, latest, SALES_PERIODS[period])
+            st.session_state.sales_last_range = (start, end)
+            st.caption(f"{start:%d/%m/%Y} – {end:%d/%m/%Y}")
+        st.caption(
+            f"Dữ liệu bán từ {earliest:%d/%m/%Y} đến {latest:%d/%m/%Y}. "
+            "Doanh thu, lượng bán và biểu đồ theo kỳ đã chọn. Tồn và phiếu chờ theo hiện tại."
+        )
+    return start, end
+
+
 def overview(ctx):
     bounds = ctx.history(
         "SELECT date(min(date)) lo,date(max(date)) hi FROM historical.sales"
     ).iloc[0]
     latest = pd.Timestamp(bounds.hi).date() if bounds.hi else None
     earliest = pd.Timestamp(bounds.lo).date() if bounds.lo else None
-    default_start = max(earliest, latest - timedelta(days=29)) if latest else None
-    with st.expander("Kỳ bán hàng lịch sử"):
-        left, right = st.columns(2)
-        start = left.date_input(
-            "Từ ngày bán", default_start, format="DD/MM/YYYY", key="sales_start"
-        )
-        end = right.date_input(
-            "Đến ngày bán", latest, format="DD/MM/YYYY", key="sales_end"
-        )
-        st.caption(
-            "Kỳ này chỉ lọc doanh thu, lượng bán và phân tích bán hàng. Tồn và phiếu chờ luôn theo hiện tại."
-        )
+    start, end = sales_period_filter(earliest, latest)
     if start and end and start > end:
         st.warning("Ngày bắt đầu sau ngày kết thúc. Vui lòng chọn lại kỳ bán.")
         return
@@ -263,8 +300,11 @@ def overview(ctx):
         " AND store_id=?" if ctx.store else ""
     )
     args = (str(start or "0001-01-01"), str(end or "9999-12-31"), *ctx.args)
-    if start or end:
-        st.caption(f"Kỳ bán từ {start or 'đầu dữ liệu'} đến {end or 'cuối dữ liệu'}")
+    if start and end:
+        st.caption(
+            f"Kỳ bán: {start:%d/%m/%Y} – {end:%d/%m/%Y} "
+            f"· {(end - start).days + 1:,} ngày"
+        )
 
     with st.spinner("Đang tải chỉ số trong phạm vi đã chọn…"):
         total = business_totals(ctx.con, ctx.user, ctx.store, start, end)

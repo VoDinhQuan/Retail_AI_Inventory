@@ -2,7 +2,7 @@
 
 ## Khởi động
 
-Cài đặt theo README. Dùng localhost; hai tài khoản mẫu manager / Manager123! và staff / Staff123!. Trước buổi trình diễn, sao lưu cả `data/retail.db` và `data/demo.db`. Không dùng database dự phòng để ghi đè khi ứng dụng đang chạy.
+Cài đặt theo README. Dùng localhost với tài khoản mẫu manager và staff được khởi tạo theo README. Trước buổi trình diễn, sao lưu cả `data/retail.db` và `data/demo.db`. Không dùng database dự phòng để ghi đè khi ứng dụng đang chạy.
 
 ## Kịch bản Quản lý
 
@@ -88,7 +88,7 @@ Các biểu đồ ML dùng số liệu lịch sử toàn hệ thống. Kịch b�
 
 ## Tự động hóa và cách trình diễn
 
-1. Mở Tổng quan. Kỳ mặc định gồm ngày cuối dữ liệu bán và 29 ngày trước. Kiểm tra so sánh với kỳ liền trước có cùng số ngày. Nếu vượt biên lịch sử của kho hoặc mẫu số không dương, phần trăm tương ứng được bỏ qua. Phiếu và tồn lấy số hiện hành. Nhấn Hết hàng, Sắp hết hàng, Tồn dư hoặc Phiếu chờ để mở đúng bộ lọc.
+1. Mở Tổng quan. Kỳ mặc định là 90 ngày tính tới ngày cuối dữ liệu bán (hoặc toàn bộ nếu lịch sử ngắn hơn). Trong Kỳ bán hàng lịch sử, chọn nhanh 7, 30, 90, 180, 365 ngày, toàn bộ dữ liệu hoặc tùy chỉnh từ ngày đến ngày. Các kỳ tính cả hai ngày đầu và cuối; ngày chọn không vượt phạm vi lịch sử. Kiểm tra so sánh với kỳ liền trước có cùng số ngày. Nếu vượt biên lịch sử của kho hoặc mẫu số không dương, phần trăm tương ứng được bỏ qua. Phiếu và tồn lấy số hiện hành. Nhấn Hết hàng, Sắp hết hàng, Tồn dư hoặc Phiếu chờ để mở đúng bộ lọc.
 2. Ở Dự báo nhu cầu, chọn kỳ 7, 14 hoặc 30 ngày. Lần đầu hệ thống chọn SKU có tổng dự báo lớn nhất. Với cùng tổng, ưu tiên lượng bán 28 ngày cuối cao hơn rồi mã tăng dần. Dự báo 0 nằm cuối và vẫn xem được. Thử chọn SKU khác rồi đổi kỳ. Chỉ chuyển sang SKU đầu nếu chưa chủ động chọn hoặc lựa chọn không còn hợp lệ.
 3. Mở Đánh giá và thực nghiệm để chọn phương pháp xem lại. Thao tác này không đổi dự báo tự động. Bảng nâng cấp là một thí nghiệm riêng.
 4. Trong Tổng quan, mở Ưu tiên nhập và phiếu chờ duyệt. Chọn kho và SKU. Mục Ngưỡng theo SKU và kho hiển thị cơ sở tính. Kiểm tra lịch sử cũ có còn phù hợp trước khi lưu. Thiếu dữ liệu thì nhập ngưỡng thủ công. Các thanh trượt Cấu hình nâng cao ở trang cảnh báo chỉ dùng thử kịch bản lịch sử, ghi nhớ trong phiên theo nhà cung cấp.

@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import pytest
 from streamlit.testing.v1 import AppTest
+from src.demo_accounts import accounts
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -20,7 +21,7 @@ def app(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "username,password", [("manager", "Manager123!"), ("staff", "Staff123!")]
+    "username,password", [(name, password) for name, password, *_ in accounts(lambda value: value)]
 )
 def test_login_and_every_allowed_page(app, username, password):
     app.run()
@@ -292,14 +293,63 @@ def test_dashboard_dates_and_link(app):
     with sqlite3.connect(
         os.path.join(os.path.dirname(os.environ["RETAIL_DB"]), "retail.db")
     ) as con:
-        last = date.fromisoformat(
-            con.execute("SELECT date(max(date)) FROM sales").fetchone()[0]
-        )
-    assert app.date_input(key="sales_start").value == last - timedelta(days=29)
+        lo, hi = con.execute(
+            "SELECT date(min(date)), date(max(date)) FROM sales"
+        ).fetchone()
+        first, last = date.fromisoformat(lo), date.fromisoformat(hi)
+    assert app.selectbox(key="sales_period").value == "90 ngày gần nhất"
+    expected = max(first, last - timedelta(days=89))
+    assert any(f"{expected:%d/%m/%Y} – {last:%d/%m/%Y}" in item.value
+               for item in app.caption)
+    app.selectbox(key="sales_period").set_value("Toàn bộ dữ liệu").run()
+    assert not app.exception
+    assert any(f"{first:%d/%m/%Y} – {last:%d/%m/%Y}" in item.value
+               for item in app.caption)
+    app.selectbox(key="sales_period").set_value("Tùy chỉnh thời gian").run()
+    assert not app.exception
+    assert app.date_input(key="sales_start").value == first
     assert app.date_input(key="sales_end").value == last
+    app.date_input(key="sales_start").set_value(expected).run()
+    assert not app.exception
     app.button(key="goto_Hết hàng").click().run()
     assert (
         not app.exception
         and app.selectbox(key="products_stock_state").value == "Hết hàng"
     )
     assert app.dataframe[0].value["Số lượng tồn"].eq(0).all()
+
+
+def test_sales_period_filter_without_demo_database():
+    from datetime import date
+
+    page = AppTest.from_string("""
+from datetime import date
+import streamlit as st
+from src.ui_inventory import sales_period_filter
+start, end = sales_period_filter(date(2024, 1, 1), date(2026, 4, 24))
+st.write(f"{start} / {end}")
+""")
+    page.run()
+    assert not page.exception
+    assert page.markdown[-1].value == "2026-01-25 / 2026-04-24"
+    for option, expected in [
+        ("7 ngày gần nhất", "2026-04-18"),
+        ("30 ngày gần nhất", "2026-03-26"),
+        ("180 ngày gần nhất (khoảng 6 tháng)", "2025-10-27"),
+        ("365 ngày gần nhất (khoảng 12 tháng)", "2025-04-25"),
+        ("Toàn bộ dữ liệu", "2024-01-01"),
+    ]:
+        page.selectbox(key="sales_period").set_value(option).run()
+        assert not page.exception
+        assert page.markdown[-1].value == f"{expected} / 2026-04-24"
+    page.selectbox(key="sales_period").set_value("Tùy chỉnh thời gian").run()
+    assert page.date_input(key="sales_start").value == date(2024, 1, 1)
+    page.date_input(key="sales_start").set_value(date(2026, 2, 1)).run()
+    page.date_input(key="sales_end").set_value(date(2026, 3, 1)).run()
+    assert not page.exception
+    assert page.markdown[-1].value == "2026-02-01 / 2026-03-01"
+    page.run()
+    assert page.markdown[-1].value == "2026-02-01 / 2026-03-01"
+    page.selectbox(key="sales_period").set_value("90 ngày gần nhất").run()
+    assert not page.exception
+    assert page.markdown[-1].value == "2026-01-25 / 2026-04-24"
