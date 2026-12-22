@@ -14,7 +14,7 @@ Cài đặt theo README. Dùng localhost với tài khoản mẫu manager và st
 6. Điều chuyển: chọn hai kho khác nhau đã có tồn SKU, tạo và duyệt. Kiểm tra lịch sử ở cả hai kho và Báo cáo thống kê → Sổ biến động. Tổng tồn hai kho không đổi.
 7. Thử xuất vượt tồn: duyệt báo “Không đủ hàng”, phiếu vẫn pending, tồn không đổi. Duyệt thành công không thể thực hiện lần hai. Có thể từ chối phiếu pending.
 8. Dự báo AI/ML: chọn SKU và kỳ 7/14/30 ngày. Phương pháp được chọn theo Validation. Chọn thủ công trong Đánh giá và thực nghiệm. Mốc dự báo là 25/04/2026. Chọn bộ kết quả nâng cấp để so direct/recursive, MAE/RMSE/WAPE/Bias; chọn Validation trước khi trình bày Test.
-9. Cảnh báo: chọn nhà cung cấp, lead/review và buffer. Toàn hệ thống chỉ áp dụng 100 SKU đã chọn, cần đủ coverage. Lead Time vượt phạm vi 30 ngày sẽ không tạo đề xuất thiếu căn cứ. Đề xuất không tự tạo đơn mua hoặc phiếu nhập.
+9. Cảnh báo: chọn nhà cung cấp, lead/review và buffer. Toàn hệ thống chỉ áp dụng 100 SKU đã chọn, cần đủ coverage. Lead Time vượt phạm vi 30 ngày sẽ không tạo đề xuất thiếu căn cứ. Bảng kịch bản này chỉ dùng tham khảo; xem Tự động lập phiếu từ dự báo để chạy lập phiếu demo tại từng kho.
 10. Thực nghiệm tồn kho: đổi 50%/75%/100%, xem hai chính sách, chi phí, fill rate và danh sách SKU bị loại. Báo cáo thống kê tải CSV doanh thu và nhập–xuất–tồn; chênh lệch đối soát phải bằng 0 ở cặp có tồn đầu đã biết.
 
 ## Kịch bản Nhân viên
@@ -70,7 +70,7 @@ Mỗi lần chạy tạo một thư mục riêng trong test-artifacts và in kho
 
 ### Thiết lập với dữ liệu đang dùng
 
-Quản lý chọn Tất cả, kho và SKU trong Ưu tiên nhập hoặc Bổ sung hàng theo tồn tại kho. Mở Ngưỡng theo SKU và kho. Xác minh hai mức rồi lưu. Khi đủ dữ liệu, form dùng MA 28 ngày lịch sử tại đúng kho, thời gian giao, chu kỳ kiểm tra và tồn an toàn. Mục tiêu ít nhất bằng ngưỡng cộng một. Ngưỡng chưa lưu không tự áp dụng. Số dư chưa biết cần kiểm kê. Tồn bằng 0 vẫn được đánh dấu hết hàng khi chưa thiết lập.
+Quản lý chọn Tất cả, kho và SKU trong Ưu tiên nhập hoặc Bổ sung hàng theo tồn tại kho. Mở Ngưỡng theo SKU và kho. Xác minh hai mức rồi lưu. Khi đủ dữ liệu, form dùng MA 28 ngày lịch sử tại đúng kho, thời gian giao, chu kỳ kiểm tra và tồn an toàn. Mục tiêu ít nhất bằng ngưỡng cộng một. Ngưỡng chưa lưu không tự áp dụng vào cấu hình vận hành; tác vụ lập phiếu tự động riêng có thể ước tính ngưỡng MA28 cho lần chạy. Số dư chưa biết cần kiểm kê. Tồn bằng 0 vẫn được đánh dấu hết hàng khi chưa thiết lập.
 
 Lượng cần nhập khi tồn chạm ngưỡng bằng mục tiêu trừ tồn và lượng chờ đến, chặn dưới ở 0. Chỉ tạo một phiếu đến đang chờ cho mỗi SKU và kho. Khi kho khác có dư sau khi trừ phiếu chờ xuất, quản lý có thể tạo phiếu điều chuyển thay vì nhập. Cần đặt ngưỡng ở cả hai kho. Tồn chỉ đổi khi duyệt. Phiên khác cần thao tác hoặc tải lại trang để đọc dữ liệu mới.
 
@@ -87,6 +87,9 @@ Các biểu đồ ML dùng số liệu lịch sử toàn hệ thống. Kịch b�
 
 
 ## Tự động hóa và cách trình diễn
+
+**Lập phiếu hàng loạt từ dự báo:** mở Dự báo và tối ưu tồn kho → Cảnh báo và đề xuất nhập hàng (nhân viên mở Cảnh báo và đề xuất nhập hàng). Chọn kho, bấm **Chạy dự báo và tự lập phiếu**. Hệ thống tính MA28 theo lịch sử tại kho và dùng ngưỡng đã lưu nếu có, nếu chưa có thì ước tính theo thời gian giao, chu kỳ 7 ngày và đệm 25% cho lần chạy. Chỉ xét SKU hoạt động, có lịch sử đủ 28 ngày, lượng bán dương, tồn đã biết, nhà cung cấp hoạt động và kỳ bảo vệ không quá 30 ngày. Quản lý được ưu tiên điều chuyển nếu cả hai kho có ngưỡng đã lưu và nguồn dư đủ sau giữ chỗ; nếu không, lập phiếu nhập. Nhóm phiếu theo kho/nhà cung cấp hoặc tuyến điều chuyển. Bỏ qua SKU đã có phiếu chờ đến kho; chạy lại không tạo phiếu chờ trùng. Vào **Xem phiếu chờ duyệt** để xác nhận giao dịch thực tế. Phiếu xuất bán và kiểm kê phải có giao dịch/số đếm thực, không tự sinh từ dự báo. Dữ liệu MA28 dùng cho demo tại kho, không phân bổ kết quả ML toàn hệ thống thành doanh số từng kho. Không có chạy nền hay gửi đơn mua hàng ra ngoài.
+
 
 1. Mở Tổng quan. Kỳ mặc định là 90 ngày tính tới ngày cuối dữ liệu bán (hoặc toàn bộ nếu lịch sử ngắn hơn). Trong Kỳ bán hàng lịch sử, chọn nhanh 7, 30, 90, 180, 365 ngày, toàn bộ dữ liệu hoặc tùy chỉnh từ ngày đến ngày. Các kỳ tính cả hai ngày đầu và cuối; ngày chọn không vượt phạm vi lịch sử. Kiểm tra so sánh với kỳ liền trước có cùng số ngày. Nếu vượt biên lịch sử của kho hoặc mẫu số không dương, phần trăm tương ứng được bỏ qua. Phiếu và tồn lấy số hiện hành. Nhấn Hết hàng, Sắp hết hàng, Tồn dư hoặc Phiếu chờ để mở đúng bộ lọc.
 2. Ở Dự báo nhu cầu, chọn kỳ 7, 14 hoặc 30 ngày. Lần đầu hệ thống chọn SKU có tổng dự báo lớn nhất. Với cùng tổng, ưu tiên lượng bán 28 ngày cuối cao hơn rồi mã tăng dần. Dự báo 0 nằm cuối và vẫn xem được. Thử chọn SKU khác rồi đổi kỳ. Chỉ chuyển sang SKU đầu nếu chưa chủ động chọn hoặc lựa chọn không còn hợp lệ.

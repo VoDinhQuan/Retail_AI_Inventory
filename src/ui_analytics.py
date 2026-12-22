@@ -31,7 +31,7 @@ def forecasts(ctx):
     metrics = ctx.history(
         "SELECT model,split,horizon,WAPE FROM historical.metrics WHERE split='validation'"
     )
-    st.caption("Lượng bán toàn hệ thống đại diện cho nhu cầu. Xem đề xuất nhập từng kho ở thẻ Cảnh báo.")
+    st.caption("Lượng bán toàn hệ thống đại diện cho nhu cầu. Mở thẻ Cảnh báo và đề xuất nhập hàng để tự lập phiếu theo dự báo tại từng kho.")
     with st.container(border=True, key="ui_card_forecast_filters"):
         left, right = st.columns([3, 1])
         horizon = right.selectbox(
@@ -321,10 +321,58 @@ def evaluation(ctx, pid, model, horizon):
         )
 
 
+def automatic_documents(ctx):
+    """Chạy dự báo và lập phiếu chờ duyệt cho một kho, không cần chọn SKU."""
+    from src.auto_documents import create_forecast_documents
+    import sqlite3
+
+    with st.container(border=True, key="ui_card_auto_documents"):
+        st.subheader("Tự động lập phiếu từ dự báo")
+        st.caption(
+            "MA28 tại kho, theo mốc bán lịch sử. Dùng ngưỡng đã lưu hoặc "
+            "ước tính ngưỡng từ dự báo nếu chưa có. Chỉ áp dụng cho kho demo."
+        )
+        if ctx.store:
+            store = ctx.store
+            st.write(f"Kho xử lý: **{store}**")
+        else:
+            stores = ctx.query("SELECT store_id FROM stores ORDER BY store_id")
+            store = st.selectbox(
+                "Kho cần bổ sung", stores.store_id.tolist(), key="auto_document_store"
+            )
+        st.caption(
+            "Tự tạo phiếu nhập, ưu tiên điều chuyển đủ lượng từ kho dư an toàn "
+            "nếu có ngưỡng đã xác nhận. Phiếu xuất bán chỉ ghi khi có giao dịch thực tế."
+        )
+        if st.button(
+            "Chạy dự báo và tự lập phiếu", key="auto_document_run",
+            type="primary", width="stretch", disabled=not store,
+        ):
+            try:
+                with st.spinner("Đang tính nhu cầu và tạo các phiếu chờ duyệt…"):
+                    result = create_forecast_documents(ctx.con, ctx.user, store)
+            except (ValueError, sqlite3.Error) as exc:
+                st.error(f"Chưa tạo được phiếu: {exc}")
+            else:
+                if result["documents"]:
+                    st.session_state["notice"] = (
+                        f"Đã tạo {result['documents']} phiếu chờ duyệt · "
+                        f"{result['imports']} dòng nhập · {result['transfers']} dòng điều chuyển · "
+                        f"{result['units']} đơn vị. Tồn kho chưa thay đổi."
+                    )
+                    st.rerun()
+                else:
+                    st.info("Không có đề xuất đủ điều kiện hoặc đã có phiếu chờ.")
+        from src.ui_inventory import open_pending
+        st.button("Xem phiếu chờ duyệt", key="auto_document_pending",
+                  on_click=open_pending, width="stretch")
+
+
 def alerts(ctx):
     from src.reporting import alert_view, live_stock
     from src.ui_inventory import replenishment
 
+    automatic_documents(ctx)
     st.subheader("Bổ sung hàng theo tồn tại kho")
     replenishment(ctx, live_stock(ctx.con, ctx.user, ctx.store), "alerts")
     st.subheader("Kịch bản dự báo lịch sử")
