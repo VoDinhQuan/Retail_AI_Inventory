@@ -1,23 +1,31 @@
 # Retail AI Inventory
 
-Bản cập nhật 21/12/2026 có [kết quả ML](docs/MODEL_EVALUATION.md), [chính sách](docs/INVENTORY_POLICY.md), [hướng dẫn](docs/USER_GUIDE.md) và [kiểm thử](docs/TEST_REPORT.md). Các báo cáo tháng 12 trước ngày 21 là đối chứng.
+Bản giao diện ngày 24/12/2026 trên nhánh `ui/focused-inventory` giữ nguyên [kết quả dự báo](docs/MODEL_EVALUATION.md) và [chính sách tồn kho](docs/INVENTORY_POLICY.md). Xem [hướng dẫn](docs/USER_GUIDE.md) và [kiểm thử](docs/TEST_REPORT.md).
 
 **ỨNG DỤNG HỌC MÁY TRONG DỰ BÁO NHU CẦU VÀ TỐI ƯU HÓA CHÍNH SÁCH HÀNG TỒN KHO NGÀNH BÁN LẺ: NGHIÊN CỨU THỰC NGHIỆM TRÊN BỘ DỮ LIỆU RETAIL TRANSACTIONS AND STOCKS DATA.**
 
 Đồ án sử dụng Python 3.12, SQLite, Streamlit và Plotly. Giữ Moving Average, Random Forest, LightGBM. Dữ liệu đầy đủ 2.326 SKU / 40 cửa hàng; thực nghiệm 100 SKU được chọn từ Train.
 
-Bản trình diễn trên nhánh `ui/simplified-final` sử dụng menu theo vai trò. Xem [bản đối chiếu chức năng và ảnh giao diện](docs/UI_SIMPLIFICATION.md).
+## Cập nhật trên máy đã chạy được ứng dụng
+
+Dừng Streamlit bằng Ctrl+C. Trong thư mục dự án, chạy các lệnh sau với nhánh đã chốt. Bản giao diện này dùng lại hai cơ sở dữ liệu hiện có.
+
+```powershell
+git switch ui/focused-inventory
+git pull --ff-only origin ui/focused-inventory
+.venv\Scripts\python.exe -m streamlit run app.py --server.address=127.0.0.1
+```
 
 ## Cài đặt từ clone mới
 
 ```powershell
-git clone --branch graduation/final-polish https://github.com/VoDinhQuan/Retail_AI_Inventory.git
+git clone --branch ui/focused-inventory https://github.com/VoDinhQuan/Retail_AI_Inventory.git
 cd Retail_AI_Inventory
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Branch chốt: `graduation/final-polish`, kế thừa `graduation/retail-inventory-upgrade` tại eae5fd5. Branch cần được chủ repository push lên remote trước khi clone bằng lệnh trên; agent không tự push. `requirements-lock.txt` ghi chính xác môi trường Windows/Python 3.12 đã kiểm thử, gồm công cụ phát triển; có thể dùng thay requirements.txt để tái lập.
+`requirements-lock.txt` ghi chính xác môi trường Windows/Python 3.12 đã kiểm thử, gồm công cụ phát triển; có thể dùng thay requirements.txt để tái lập.
 
 **ZIP và database không nằm trong Git.** Cần bản ZIP nguồn được cung cấp cho đồ án, đặt nguyên trạng tại `data/raw/dataset.zip`. Chưa xác minh giấy phép, doanh nghiệp hoặc tiền tệ; không tự tải từ URL suy đoán hay công khai dữ liệu. Clone mã nguồn đơn thuần chưa đủ tái lập dataset nếu thiếu ZIP.
 
@@ -41,7 +49,7 @@ Migration tự sao lưu SQLite trước nâng cấp. Các công cụ tạo datab
 .venv\Scripts\python.exe -m streamlit run app.py --server.address=127.0.0.1
 ```
 
-Hoặc mở `run.bat`. Tài khoản localhost: **manager / Manager123!**, **staff / Staff123!** (STR-1006). Đổi mật khẩu trong Quản trị trước khi chia sẻ; đây là demo, không phải hệ thống triển khai công khai.
+Có thể dùng `run.bat` trên Windows. Hai tài khoản mẫu `manager` và `staff` được khởi tạo theo [cấu hình demo](src/demo_accounts.py). Mật khẩu đã đổi được giữ trong cơ sở dữ liệu vận hành dưới dạng băm.
 
 ## Tái lập thực nghiệm
 
@@ -50,7 +58,7 @@ Hoặc mở `run.bat`. Tài khoản localhost: **manager / Manager123!**, **staf
 .venv\Scripts\python.exe -m src.inventory_experiments --output results/my_inventory_run --predictions results/my_forecast_run/backtest.csv
 ```
 
-Output phải chưa tồn tại. `results/graduation_v1` là đợt dự báo đã chốt: cấu hình, predictions, chỉ số, mô hình, source snapshot, phiên bản thư viện, feature importance và biểu đồ HTML. `results/inventory_graduation_v1` so chính sách dùng dự báo nâng cấp; `results/inventory_v1` đối chứng dùng dự báo recursive gốc. Kết quả và mô hình MVP tại results/ và models/ được giữ nguyên.
+Chọn thư mục đầu ra mới. Giao diện dùng các kết quả đã lưu trong `results/`. Thẻ Đánh giá và thực nghiệm so sánh bộ gốc với `review21/` và `inventory21/`. Các bộ kết quả trước đây vẫn dùng để đối chiếu. Chạy thực nghiệm trong thư mục riêng không tự thay đổi phần dự báo trên web.
 
 `python -m src.pipeline` là pipeline MVP để tham khảo/tái lập trong bản sao dự án riêng không có sẵn kết quả. Nó từ chối ngay khi database hoặc CSV/mô hình cũ đã tồn tại. Dùng **src.bootstrap** để cài đặt và **src.experiments** để chạy thực nghiệm mới an toàn.
 
@@ -70,7 +78,15 @@ Dự báo giao diện có mốc lịch sử **25/04/2026**, không phải ngày 
 
 Quản lý có năm nhóm gồm Tổng quan, Sản phẩm và tồn kho, Giao dịch kho, Dự báo và tối ưu tồn kho, Quản trị. Nhân viên có bốn nhóm gồm Tổng quan cửa hàng, Sản phẩm và tồn kho, Giao dịch kho và Cảnh báo và đề xuất nhập hàng.
 
-CRUD sản phẩm xóa mềm, CRUD nhóm/brand/ĐVT, Lead Time giả định nhà cung cấp, quản lý tài khoản, duyệt/từ chối phiếu, sổ kho hai chiều điều chuyển, đối soát nhập–xuất–tồn demo. Tồn chưa biết phải kiểm kê; không xuất âm hoặc duyệt hai lần.
+| Màn hình | Thao tác chính |
+| --- | --- |
+| Tổng quan | Chọn kỳ bán, xem 4 chỉ số, mở ngay hàng hết, sắp hết, dư hoặc phiếu chờ. Kỳ mặc định là 90 ngày cuối của dữ liệu. |
+| Sản phẩm và tồn kho | Tìm mã hoặc tên, lọc trạng thái, xem lượng cần nhập và lịch sử. Bảng hiển thị 100 dòng mỗi trang. CSV gồm toàn bộ kết quả đã lọc. |
+| Giao dịch kho | Tạo phiếu một hoặc nhiều dòng, lập phiếu tự động, duyệt hoặc từ chối và đối soát theo ngày UTC. |
+| Dự báo và tối ưu tồn kho | Tự chọn phương pháp theo WAPE xác thực ở kỳ 7, 14 hoặc 30 ngày. Tách riêng cảnh báo theo kho và kết quả thực nghiệm. |
+| Quản trị | Quản lý sản phẩm, danh mục, nhà cung cấp và tài khoản. Giữ lịch sử khi ngừng kinh doanh. |
+
+**Để lập phiếu từ dự báo**, mở Tổng quan → Lập phiếu tự động hoặc Giao dịch kho → Lập phiếu tự động. Kiểm tra kho, nhấn **Chạy dự báo và tự lập phiếu**, rồi **Xem phiếu chờ duyệt**. Nhân viên chỉ đề nghị nhập tại kho phân công. Quản lý có thể điều chuyển hàng dư giữa các kho. Tồn chỉ thay đổi sau khi quản lý kiểm tra giao dịch thực tế và duyệt. Xuất bán và kiểm kê cần số liệu thực tế. Mở trang, lọc hay xem dự báo đều không sinh phiếu.
 
 ## Kiểm thử
 
@@ -78,11 +94,11 @@ CRUD sản phẩm xóa mềm, CRUD nhóm/brand/ĐVT, Lead Time giả định nh�
 .venv\Scripts\python.exe -m pytest -q
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .venv\Scripts\python.exe -m playwright install chromium
-.venv\Scripts\python.exe scripts/browser_check.py
-.venv\Scripts\python.exe -m mypy app.py src/ui_common.py src/ui_inventory.py src/ui_analytics.py src/ui_admin.py --follow-imports=silent --ignore-missing-imports
+.venv\Scripts\python.exe scripts/browser_check.py --output test-artifacts/browser-check-01.json
+.venv\Scripts\python.exe -m mypy app.py src/ui_common.py src/ui_design.py src/ui_navigation.py src/ui_inventory.py src/ui_products.py src/ui_movements.py src/ui_replenishment.py src/ui_analytics.py src/ui_research.py src/ui_admin.py --follow-imports=silent --ignore-missing-imports
 ```
 
-UI test dùng bản sao demo tạm, lịch sử read-only. Browser check tự mở Streamlit/Chromium cổng 8766, kiểm tra hai role, chụp ảnh tại test-artifacts/ và tắt server sau kiểm tra. Khi thiếu dữ liệu local, UI tests được skip có lý do; muốn kiểm thử đầy đủ phải bootstrap trước.
+UI test dùng bản sao demo tạm, lịch sử read-only. Browser check tự mở Streamlit/Chromium cổng 8766, kiểm tra hai role, chụp ảnh tại test-artifacts/ và tắt server sau kiểm tra. Bộ kiểm thử đầy đủ cần ZIP gốc, hai cơ sở dữ liệu và các kết quả thực nghiệm. Chọn tên mới cho tệp kết quả trình duyệt ở lần chạy tiếp theo.
 
 Bằng chứng đã chạy: [báo cáo từng phase](docs/PHASE_REPORT.md), [PROJECT_STATUS](PROJECT_STATUS.md), results/browser_verification.json và results/final_verification.json.
 
@@ -103,12 +119,19 @@ Mỗi section chỉ ghi file kiểm chứng mới. `src.extra_analysis` cũng c�
 - [Data Dictionary và audit](docs/DATA_DICTIONARY.md).
 - [ERD, Use Case và kiến trúc](docs/ARCHITECTURE.md).
 - [Hướng dẫn sử dụng / bảo vệ](docs/USER_GUIDE.md).
-- src/pipeline.py, experiments.py: dữ liệu và dự báo; policy.py, inventory_experiments.py: chính sách và mô phỏng.
-- src/operations.py, database.py, bootstrap.py: nghiệp vụ, migration và khởi tạo an toàn.
-- app.py và src/ui_*.py: giao diện; tests/: kiểm thử.
-- src/reporting.py: phạm vi SKU–cửa hàng, chỉ số kinh doanh và trạng thái cảnh báo dùng chung.
+| Tệp hoặc nhóm tệp | Trách nhiệm |
+| --- | --- |
+| `app.py`, `src/ui_navigation.py` | Đăng nhập, vai trò, phạm vi kho và chuyển màn hình |
+| `src/ui_inventory.py`, `src/ui_products.py` | Tổng quan, báo cáo kinh doanh và danh sách sản phẩm |
+| `src/ui_movements.py`, `src/ui_replenishment.py` | Giao dịch, duyệt phiếu và phần bổ sung hàng dùng chung |
+| `src/ui_analytics.py`, `src/ui_research.py` | Dự báo, cảnh báo, đánh giá và thực nghiệm |
+| `src/ui_admin.py`, `src/ui_common.py`, `src/ui_design.py`, `retail_enterprise_ui.css` | Quản trị, bảng, biểu đồ và định dạng dùng chung |
+| `src/operations.py`, `src/auto_documents.py`, `src/automation.py`, `src/reporting.py` | Quy tắc nghiệp vụ, đề xuất, tạo phiếu và truy vấn báo cáo |
+| `src/database.py`, `src/bootstrap.py` | Kết nối, khởi tạo và nâng cấp cơ sở dữ liệu |
+| `src/pipeline.py`, `src/experiments.py`, `src/policy.py`, `src/inventory_experiments.py` | Dự báo và mô phỏng chính sách tồn kho |
+| `tests/`, `scripts/`, `docs/` | Kiểm thử, công cụ trình diễn và tài liệu |
 
-Giới hạn: phiếu đơn SKU; báo cáo demo từ mốc migration, chưa chọn khoảng ngày tùy ý; FK vật lý tập trung ở DB vận hành, fact lịch sử cũ được audit tham chiếu; không ERP/đơn mua thật/thông báo đẩy. Chưa xác minh quyền phân phối dataset hoặc tiền tệ. Đây là demo học thuật đã kiểm thử, không phải xác nhận nghiệm thu của giảng viên hoặc phần mềm vận hành doanh nghiệp.
+Đây là bản trình diễn học thuật. Sổ kho bắt đầu từ mốc khởi tạo dữ liệu vận hành. Chưa xác minh đơn vị tiền tệ hoặc quyền phân phối dữ liệu. Ứng dụng không gửi đơn mua hàng bên ngoài.
 
 ## Chạy lại các thí nghiệm trong VSCode
 

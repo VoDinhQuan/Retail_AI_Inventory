@@ -29,3 +29,27 @@ Lần chạy toàn bộ bằng python -m pytest -v -p no:cacheprovider --basetem
 - AppTest điều chuyển 25 từ nguồn 85 đến kho có 10, ghi nhận 60 và 35 sau duyệt. Kiểm thử hồi quy chặn khi ngưỡng nguồn đổi trước duyệt.
 - AppTest phiếu nhập điền 50 khi tồn 10, mục tiêu 60. Kiểm kê thực đếm 8 gợi ý chênh lệch −2. Không tăng số phiếu khi chỉ xem. Kiểm tra hàm tải với nút mô phỏng cho đúng tên nhap_xuat_ton_STR-1006_2026-03-26_2026-04-24.csv và byte CSV theo bảng.
 - Băm định nghĩa bảng và từng dòng của hai DB trùng bản SQLite Backup API auto26-demo.db và auto26-retail.db. Không thử tải đồng thời hoặc mọi tổ hợp bộ lọc trên Chromium.
+
+## Giao diện và vận hành ngày 24/12/2026
+
+Đối chiếu với `e59a9da` trên nhánh `ui/focused-inventory`. Môi trường Python 3.12, Streamlit 1.68.0, SQLite và Chromium dùng dữ liệu kiểm thử riêng gồm 16 SKU, 3 kho và 6 cặp chưa biết tồn. Các ca liên quan đến dữ liệu thử nghiệm dùng bản sao hoặc SQLite trong bộ nhớ. Không cập nhật dữ liệu trên máy người dùng, không huấn luyện lại mô hình.
+
+- Pytest đạt 94 ca với lệnh `python -m pytest -q -k "not frozen_skus_selected_only_from_train"`. Ca bị loại cần cơ sở dữ liệu lịch sử dựng từ ZIP gốc để xác minh 100 SKU đã chọn từ Train. Chạy `python -m pytest -q` khi có đủ dữ liệu gốc.
+- `scripts/browser_check.py` đạt 42 mục kiểm tra gồm hai vai trò, các trang và thẻ, nghiệp vụ nhập, xuất, kiểm kê, điều chuyển, tìm kiếm, bộ lọc, thực nghiệm, tải CSV và điều hướng bàn phím khi đăng nhập trên màn hình hẹp. Chromium không ghi nhận lỗi trang hoặc lỗi console trong lượt này.
+- Kiểm tra riêng trên Chromium ở 1440 × 920 và 390 × 844. Từ Tổng quan mở Lập phiếu tự động, tạo phiếu, mở danh sách chờ và duyệt một phiếu trên bản sao. AppTest kiểm tra chuyển trang và mở thẻ không ghi phiếu, chuyển kho bỏ nội dung nháp cũ, phân trang quay lại trang đầu sau khi lọc.
+- Đối chiếu bảng sản phẩm, số dư, cảnh báo theo mã và kho với bản cũ ở phạm vi toàn hệ thống, quản lý một kho và nhân viên một kho. Các số liệu trong mẫu khớp nhau.
+- Compileall đạt. Mypy kiểm tra `app.py` cùng 10 mô-đun giao diện với `--follow-imports=silent --ignore-missing-imports` và không báo lỗi.
+
+### Khối lượng hiển thị mặc định
+
+Mỗi trang được mở trước một lần, sau đó chạy lại ba lần bằng Streamlit AppTest. Bảng ghi trung bình thời gian thực thi của ba lần chạy lại, chỉ để tham khảo trên bộ mẫu. Thời gian này không bao gồm trình duyệt, mạng hoặc lượt mở đầu tiên. Chưa đo trên bộ dữ liệu gốc hoặc dưới tải đồng thời.
+
+| Màn hình | Biểu đồ trước | Biểu đồ sau | Trước (ms) | Sau (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Tổng quan | 5 | 2 | 293 | 97 |
+| Sản phẩm và tồn kho | 1 | 0 | 97 | 48 |
+| Giao dịch kho | 0 | 0 | 22 | 22 |
+| Dự báo và tối ưu tồn kho | 7 | 1 | 426 | 72 |
+| Quản trị | 0 | 0 | 22 | 15 |
+
+Biểu đồ chi tiết, bảng so sánh và báo cáo vẫn truy cập được khi mở đúng thẻ hoặc mục mở rộng. Bộ nhớ đệm chỉ dành cho truy vấn lịch sử. Dữ liệu vận hành được đọc lại khi màn hình chạy lại.

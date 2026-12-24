@@ -1,7 +1,7 @@
 [theme]
 base = "light"
 primaryColor = "#2563EB"
-backgroundColor = "#F5F7FB"
+backgroundColor = "#F4F7FB"
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#0F172A"
 borderColor = "#E2E8F0"
@@ -29,7 +29,7 @@ paddingTop = "1.25rem"
 paddingBottom = "2rem"
 
 [theme.sidebar]
-backgroundColor = "#0F172A"
+backgroundColor = "#10213B"
 secondaryBackgroundColor = "#1E293B"
 textColor = "#F8FAFC"
 primaryColor = "#60A5FA"
@@ -43,3 +43,6 @@ paddingTop = "1rem"
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

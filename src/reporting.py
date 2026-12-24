@@ -14,40 +14,50 @@ def authorized_store(con, user, store=None):
     return store
 
 
-def inventory_view(con, user, store=None):
-    """One row per recorded pair; a global unassigned SKU gets one NULL-store row.
+def inventory_view(con, user, store=None, *, read_history=None):
+    """Keep live pairs and quantities separate from read-only historical aggregates.
 
-    Historical flags distinguish sales-only/inventory-only pairs. Operational stock
-    establishes demo pairs after a count, without inventing zero stock elsewhere.
+    Only the last two queries can be cached. Never cache an assignment, product
+    activity, a balance or a pending document, even across two UI reruns.
     """
     store = authorized_store(con, user, store)
     latest = con.execute("SELECT date(max(date)) FROM historical.sales").fetchone()[0]
     sql = """WITH pairs AS (
       SELECT product_id,store_id FROM main.store_products WHERE (:store IS NULL OR store_id=:store)
       UNION SELECT product_id,store_id FROM main.operational_stock WHERE (:store IS NULL OR store_id=:store)
-    ), sold AS (
-      SELECT product_id,store_id,COUNT(*) sales_rows,
-      SUM(CASE WHEN date>=date(:last,'-27 days') AND date<date(:last,'+1 day') THEN gross_sales ELSE 0 END) recent_units,
-      MAX(CASE WHEN gross_sales>0 THEN substr(date,1,10) END) last_sale
-      FROM historical.sales WHERE (:store IS NULL OR store_id=:store) GROUP BY product_id,store_id
-    ), recorded AS (
-      SELECT product_id,store_id,COUNT(*) inventory_rows,
-      MAX(CASE WHEN start<=datetime(:last,'+1 day','-1 second') AND end>=:last THEN 1 ELSE 0 END) has_snapshot
-      FROM historical.inventory WHERE (:store IS NULL OR store_id=:store) GROUP BY product_id,store_id
-    ), costs AS (
-      SELECT product_id,store_id,cost_clean FROM historical.inventory
-      WHERE start<=datetime(:last,'+1 day','-1 second') AND end>=:last AND (:store IS NULL OR store_id=:store)
-    ) SELECT p.*,k.store_id,s.qty,c.cost_clean unit_cost,
-      COALESCE(v.sales_rows,0)>0 has_sales,COALESCE(i.inventory_rows,0)>0 has_inventory,
-      COALESCE(i.has_snapshot,0) has_snapshot,COALESCE(v.recent_units,0) recent_units,v.last_sale,
+    ) SELECT p.*,k.store_id,s.qty,
       NOT EXISTS(SELECT 1 FROM historical.products hp WHERE hp.product_id=p.product_id) is_demo_product
       FROM main.products p LEFT JOIN pairs k USING(product_id)
       LEFT JOIN main.operational_stock s ON s.product_id=p.product_id AND s.store_id=k.store_id
-      LEFT JOIN sold v ON v.product_id=p.product_id AND v.store_id=k.store_id
-      LEFT JOIN recorded i ON i.product_id=p.product_id AND i.store_id=k.store_id
-      LEFT JOIN costs c ON c.product_id=p.product_id AND c.store_id=k.store_id
       WHERE (:store IS NULL OR k.store_id=:store) ORDER BY p.product_id,k.store_id"""
-    frame = pd.read_sql_query(sql, con, params={"store": store, "last": latest})
+    frame = pd.read_sql_query(sql, con, params={"store": store})
+    if read_history is None:
+
+        def read_history(query, args):
+            return pd.read_sql_query(query, con, params=args)
+
+    sales = read_history(
+        """SELECT product_id,store_id,1 has_sales,
+        SUM(CASE WHEN date>=date(?1,'-27 days') AND date<date(?1,'+1 day') THEN gross_sales ELSE 0 END) recent_units,
+        MAX(CASE WHEN gross_sales>0 THEN substr(date,1,10) END) last_sale
+        FROM historical.sales WHERE (?2 IS NULL OR store_id=?2) GROUP BY product_id,store_id""",
+        (latest, store),
+    )
+    snapshots = read_history(
+        """SELECT product_id,store_id,1 has_inventory,
+        MAX(CASE WHEN start<=datetime(?1,'+1 day','-1 second') AND end>=?1 THEN 1 ELSE 0 END) has_snapshot,
+        MAX(CASE WHEN start<=datetime(?1,'+1 day','-1 second') AND end>=?1 THEN cost_clean END) unit_cost
+        FROM historical.inventory WHERE (?2 IS NULL OR store_id=?2) GROUP BY product_id,store_id""",
+        (latest, store),
+    )
+    for facts in (sales, snapshots):
+        frame = frame.merge(
+            facts, on=["product_id", "store_id"], how="left", validate="one_to_one"
+        )
+    for col in ("has_sales", "has_inventory", "has_snapshot"):
+        frame[col] = frame[col].eq(1).astype(int)
+    frame["recent_units"] = pd.to_numeric(frame.recent_units).fillna(0)
+    frame["unit_cost"] = pd.to_numeric(frame.unit_cost)
     frame["days_since_sale"] = (
         pd.Timestamp(latest) - pd.to_datetime(frame.last_sale)
     ).dt.days
@@ -241,7 +251,7 @@ def alert_view(
     )
 
 
-def live_stock(con, user, store=None, pid=None):
+def _stock_rows(con, user, store=None, pid=None, *, active_only=True):
     """Tồn thực ghi nhận và phiếu chờ tách biệt, không dùng dự báo đã hết hạn."""
     from src.operations import has_limits
 
@@ -255,7 +265,9 @@ def live_stock(con, user, store=None, pid=None):
         f"""
         WITH pairs AS (
           SELECT product_id,store_id FROM operational_stock
+          WHERE (:store IS NULL OR store_id=:store) AND (:pid IS NULL OR product_id=:pid)
           UNION SELECT product_id,store_id FROM store_products
+          WHERE (:store IS NULL OR store_id=:store) AND (:pid IS NULL OR product_id=:pid)
         ), pending AS (
           SELECT product_id,COALESCE(destination,store_id) store_id,sum(qty) pending_qty
           FROM movements WHERE status='pending' AND kind IN ('IN','TRANSFER') GROUP BY 1,2
@@ -263,20 +275,45 @@ def live_stock(con, user, store=None, pid=None):
           SELECT product_id,store_id,sum(qty) reserved FROM movements
           WHERE status='pending' AND kind IN ('OUT','TRANSFER') GROUP BY 1,2
         )
-        SELECT product_id,store_id,description,qty stock,minimum,target,
+        SELECT product_id,store_id,description,active,qty stock,minimum,target,
                COALESCE(pending_qty,0) pending_qty,COALESCE(reserved,0) reserved
         FROM pairs JOIN products USING(product_id)
         LEFT JOIN operational_stock USING(product_id,store_id)
         LEFT JOIN {limits} USING(product_id,store_id)
         LEFT JOIN pending USING(product_id,store_id)
         LEFT JOIN outgoing USING(product_id,store_id)
-        WHERE active=1 AND (:store IS NULL OR store_id=:store) AND (:pid IS NULL OR product_id=:pid)
+        WHERE :active_only=0 OR active=1
     """,
         con,
-        params={"store": store, "pid": pid},
+        params={"store": store, "pid": pid, "active_only": int(active_only)},
     )
     for col in ["stock", "minimum", "target"]:
         frame[col] = pd.to_numeric(frame[col])
+    return frame
+
+
+def live_stock(con, user, store=None, pid=None):
+    return _classify(_stock_rows(con, user, store, pid).drop(columns="active"))
+
+
+def overview_stock(con, user, store=None):
+    """Read current balances once. Do not scan historical snapshots for KPIs."""
+    store = authorized_store(con, user, store)
+    rows = _stock_rows(con, user, store, active_only=False)
+    summary = {
+        "skus": (
+            rows.product_id.nunique()
+            if store
+            else con.execute("SELECT COUNT(*) FROM main.products").fetchone()[0]
+        ),
+        "stores": rows.store_id.nunique(),
+        "unknown": int(rows.stock.isna().sum()),
+        "units": rows.stock.sum(min_count=1),
+    }
+    return summary, _classify(rows.loc[rows.active.eq(1)].drop(columns="active"))
+
+
+def _classify(frame):
     known = frame.stock.notna() & frame.target.notna()
     low = known & frame.stock.le(frame.minimum)
     empty = frame.stock.eq(0)

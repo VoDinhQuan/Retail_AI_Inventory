@@ -4,41 +4,9 @@ from pathlib import Path
 
 import streamlit as st
 
-PALETTE = {
-    "navy": "#0F172A",
-    "blue": "#2563EB",
-    "teal": "#0D9488",
-    "canvas": "#F1F5F9",
-    "card": "#FFFFFF",
-    "border": "#E2E8F0",
-    "text": "#0F172A",
-    "muted": "#64748B",
-    "success": "#059669",
-    "warning": "#D97706",
-    "danger": "#DC2626",
-}
-
 
 def apply_theme():
-    """Scope optional CSS to authored markup and public widget-key classes."""
-    st.html("""<style>
-    .retail-brand{display:flex;gap:12px;align-items:center;padding:4px 0 16px}
-    .retail-brand-mark{display:grid;place-items:center;background:#2563EB;border-radius:10px;flex:0 0 40px;height:40px;color:white;font-weight:800;font-size:23px}
-    .retail-brand-name{color:#FFFFFF;font-size:20px;font-weight:700;line-height:1.2}
-    .retail-brand-caption{font-size:10px;letter-spacing:.1em;color:#CBD5E1;margin-top:5px}
-    .st-key-login_panel{background:#FFFFFF;border-radius:16px;padding:28px;min-height:auto}
-    [class*="st-key-kpi_"],[class*="st-key-ui_card_"]{background:#FFFFFF;border-radius:10px}
-    .st-key-movement_form,.st-key-product_form,.st-key-user_form,[class*="st-key-catalog_form_"]{background:#FFFFFF;border-radius:10px}
-    .st-key-navigation label:has(input) > div > div:first-child:not([data-testid]){display:none}
-    .st-key-navigation label:has(input) > div::before{content:"";width:18px;height:18px;flex:none;background:currentColor;mask:var(--nav-icon) center/contain no-repeat}
-    .st-key-navigation label:has(input[value="0"]){--nav-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3%203h7v7H3z%20M14%203h7v7h-7z%20M3%2014h7v7H3z%20M14%2014h7v7h-7z%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E")}
-    .st-key-navigation label:has(input[value="1"]){--nav-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3%207l9-4%209%204-9%204z%20M3%207v11l9%204%209-4V7%20M12%2011v11%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E")}
-    .st-key-navigation label:has(input[value="2"]){--nav-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3%207h17l-4-4%20M21%2017H4l4%204%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E")}
-    .st-key-navigation label:has(input[value="3"]){--nav-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M2%2017l6-7%205%204%208-10%20M16%204h5v5%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E")}
-    .st-key-navigation label:has(input[value="4"]){--nav-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3%206h18%20M3%2012h18%20M3%2018h18%20M7%203v6%20M16%209v6%20M9%2015v6%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E")}
-    .st-key-login_panel{border-top:4px solid #2563EB;margin-top:clamp(16px,8vh,84px)}
-    @media(min-width:900px){section[data-testid="stSidebar"]{width:256px;min-width:256px}}
-    </style>""")
+    """Load shared styles once per rendering pass, including navigation icons."""
     st.html(Path(__file__).resolve().parents[1] / "retail_enterprise_ui.css")
 
 
@@ -49,13 +17,13 @@ def brand():
 
 
 def page_header(title, icon, store, latest):
-    st.title(
-        "Sản phẩm & tồn kho" if title == "Sản phẩm và tồn kho" else title,
-        icon=f":material/{icon}:",
-    )
-    st.caption(
-        f"{'Toàn hệ thống' if store is None else store} · Lịch sử đến {latest} · Tồn vận hành demo"
-    )
+    with st.container(key="page_heading", gap="xsmall"):
+        st.title(
+            "Sản phẩm & tồn kho" if title == "Sản phẩm và tồn kho" else title,
+            anchor=False,
+            icon=f":material/{icon}:",
+        )
+        st.caption(f"{store or 'Toàn hệ thống'} · Lịch sử đến {latest} · Kho demo")
 
 
 def section(label, description=None):

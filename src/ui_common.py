@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-import json
 import os
 import sqlite3
 import pandas as pd
@@ -49,7 +48,12 @@ class Context:
 
     def history(self, sql, params=()):
         path = db_path()
-        return historical(sql, tuple(params), str(path), path.stat().st_mtime_ns)
+        return historical(
+            sql,
+            tuple(params),
+            str(path),
+            path.with_name("retail.db").stat().st_mtime_ns,
+        )
 
     def require_manager(self):
         if not self.manager:
@@ -57,8 +61,33 @@ class Context:
             st.stop()
 
 
+def paged_table(frame, caption, key, *, scope, size=100):
+    """Limit rendering only. CSV actions always use the complete filtered frame."""
+    field = f"page_{key}"
+    context = f"filters_{key}"
+    pages = (len(frame) + size - 1) // size
+    if st.session_state.get(context) != scope:
+        st.session_state[context] = scope
+        st.session_state.pop(field, None)
+    if pages <= 1:
+        show(frame, caption)
+        return
+    if st.session_state.get(field, 1) > pages:
+        st.session_state.pop(field, None)
+    label, control = st.columns([3, 1], vertical_alignment="center")
+    page = control.number_input(
+        "Trang", min_value=1, max_value=pages, step=1, key=field
+    )
+    start = (page - 1) * size
+    label.caption(
+        f"Dòng {start+1:,}–{min(start+size,len(frame)):,} trong {len(frame):,} · Trang {page}/{pages}"
+    )
+    show(frame.iloc[start : start + size], caption)
+
+
 def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
     labels = {
+        "id": "Mã dòng",
         "product_id": "Mã SKU",
         "store_id": "Cửa hàng / kho",
         "description": "Mô tả",
@@ -210,8 +239,7 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
     status_columns = [
         labels[column] for column in ["status", "risk"] if column in frame
     ]
-    # Keep the complete global table. Large tables use native rendering instead
-    # of Pandas Styler, whose cell limit would otherwise hide valid records.
+    # Respect the Styler cell limit when rendering an unpaged report.
     styled = (
         display.style.map(status_style, subset=status_columns)
         if status_columns
@@ -300,7 +328,7 @@ def chart(fig, caption, height=390):
         )
     fig.update_layout(
         template="plotly_white",
-        margin=dict(l=22, r=20, t=55, b=25),
+        margin=dict(l=16, r=16, t=49, b=18),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         colorway=["#2563EB", "#0D9488", "#D97706", "#7C3AED", "#DC2626", "#64748B"],
@@ -309,9 +337,12 @@ def chart(fig, caption, height=390):
         legend_title_text="",
         height=height,
         legend=dict(orientation="h", y=-0.2, x=0),
+        hovermode=(
+            "x unified" if all(t.type == "scatter" for t in fig.data) else "closest"
+        ),
     )
-    fig.update_xaxes(gridcolor="#E2E8F0")
-    fig.update_yaxes(gridcolor="#E2E8F0")
+    fig.update_xaxes(showgrid=False, automargin=True)
+    fig.update_yaxes(gridcolor="#E8EDF4", automargin=True)
     with st.container(border=True, key=f"ui_card_chart_{caption}"):
         st.plotly_chart(fig, width="stretch", alt=caption)
 
@@ -355,7 +386,3 @@ def action(fn):
         else "Đã lưu thay đổi."
     )
     st.rerun()
-
-
-def audit():
-    return json.loads((RES / "audit.json").read_text(encoding="utf8"))

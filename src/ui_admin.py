@@ -1,21 +1,20 @@
 import streamlit as st
 from src.operations import save_catalog, delete_catalog, save_product, save_user
 from src.ui_common import show, action
-from src.ui_design import section as section_header
 
 
 def admin(ctx):
     ctx.require_manager()
-    section_header(
-        "Không gian quản trị", "Thông tin hàng hóa, danh mục, nhà cung cấp và tài khoản"
-    )
     section = st.segmented_control(
         "Quản trị",
         ["Sản phẩm", "Danh mục", "Nhà cung cấp", "Tài khoản"],
         default="Sản phẩm",
         key="admin_section",
+        label_visibility="collapsed",
     )
-    if section == "Sản phẩm":
+    if section is None:
+        st.caption("Chọn một mục quản trị để tiếp tục.")
+    elif section == "Sản phẩm":
         product_editor(ctx)
     elif section in ("Danh mục", "Nhà cung cấp"):
         catalog_editor(ctx, section == "Nhà cung cấp")
@@ -105,9 +104,17 @@ def product_editor(ctx):
             return
         action(lambda: save_product(ctx.con, ctx.user, values, existing))
     st.caption(
-        "Bỏ chọn “Đang kinh doanh” để xóa mềm và giữ lịch sử. SKU mới chưa có lịch sử ML hoặc tồn kho; hãy kiểm kê trước."
+        "Ngừng kinh doanh vẫn giữ lịch sử giao dịch."
+        if existing
+        else "Sau khi tạo sản phẩm, hãy kiểm kê để ghi nhận tồn đầu."
     )
-    show(products)
+    with st.expander(
+        "Danh sách sản phẩm", key="admin_list", on_change="rerun"
+    ) as panel:
+        if panel.open:
+            from src.ui_common import paged_table
+
+            paged_table(products, "Danh sách sản phẩm", "admin", scope=())
 
 
 def catalog_editor(ctx, suppliers=False):

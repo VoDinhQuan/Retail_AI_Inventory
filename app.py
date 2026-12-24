@@ -6,7 +6,9 @@ import streamlit as st
 from src.database import connect
 from src.operations import auth, actor, change_password
 from src.ui_common import Context, db_path, action
-from src.ui_inventory import overview, products, movements
+from src.ui_inventory import overview
+from src.ui_products import products
+from src.ui_movements import movements
 from src.ui_analytics import planning, alerts
 from src.ui_admin import admin
 from src.ui_design import apply_theme, brand, page_header
@@ -15,7 +17,7 @@ st.set_page_config(
     page_title="Retail AI Inventory | Phân tích bán lẻ",
     page_icon=":material/inventory_2:",
     layout="wide",
-    initial_sidebar_state=256,
+    initial_sidebar_state="auto",
 )
 apply_theme()
 if not db_path().is_file():
@@ -41,7 +43,7 @@ with closing(connect(db_path())) as con:
         _, center, _ = st.columns([1, 1.3, 1])
         with center, st.container(border=True, key="login_panel"):
             st.title("Retail AI Inventory", icon=":material/inventory_2:")
-            st.caption("Quản lý hàng hóa, giao dịch kho và dự báo lượng bán.")
+            st.caption("Đăng nhập để quản lý kho và xem dự báo nhu cầu.")
             with st.form("login", border=False):
                 username = st.text_input("Tên đăng nhập", key="login_username")
                 password = st.text_input(
@@ -62,9 +64,19 @@ with closing(connect(db_path())) as con:
     try:
         role, assigned = actor(con, user)
     except ValueError:
-        del st.session_state.user
+        st.session_state.clear()
         st.rerun()
+    # Discard any draft and stale navigation when a role or assignment changes.
+    if st.session_state.get("permissions", (role, assigned)) != (role, assigned):
+        st.session_state.clear()
+        st.session_state.user = user
+    st.session_state.permissions = (role, assigned)
     manager = role == "manager"
+
+    def scope_changed():
+        st.session_state.source_from_scope = True
+        st.session_state.pop("auto_document_store", None)
+
     with st.sidebar:
         brand()
         stores = [
@@ -72,7 +84,10 @@ with closing(connect(db_path())) as con:
         ]
         scope = (
             st.selectbox(
-                "Phạm vi dữ liệu", ["Toàn hệ thống"] + stores, key="global_scope"
+                "Phạm vi dữ liệu",
+                ["Toàn hệ thống"] + stores,
+                key="global_scope",
+                on_change=scope_changed,
             )
             if manager
             else assigned
@@ -96,22 +111,21 @@ with closing(connect(db_path())) as con:
         pages["Cảnh báo và đề xuất nhập hàng"] = (alerts, "notifications_active")
     allowed = list(pages)
     with st.sidebar:
-        selected = st.radio("Chức năng", allowed, key="navigation")
+        selected = st.radio(
+            "Chức năng", allowed, key="navigation", label_visibility="collapsed"
+        )
+        st.divider()
         st.badge(
-            "Quản lý" if manager else "Nhân viên",
+            f"{user} · " + ("Quản lý" if manager else "Nhân viên"),
             icon=":material/person:",
             color="blue",
         )
-        st.caption(user)
-        latest = con.execute("SELECT date(max(date)) FROM historical.sales").fetchone()[
-            0
-        ]
+        latest = ctx.history("SELECT date(max(date)) FROM historical.sales").iat[0, 0]
         latest = (
             date.fromisoformat(latest).strftime("%d/%m/%Y")
             if latest
             else "chưa xác định"
         )
-        st.caption(f"Dữ liệu đến {latest} • Kho demo riêng")
         with st.expander("Đổi mật khẩu"):
             with st.form("password_change", clear_on_submit=True):
                 old = st.text_input("Mật khẩu hiện tại", type="password")
@@ -121,13 +135,12 @@ with closing(connect(db_path())) as con:
         if st.button(
             "Đăng xuất", icon=":material/logout:", key="logout", width="stretch"
         ):
-            for key in list(st.session_state):
-                del st.session_state[key]
+            st.session_state.clear()
             st.rerun()
     render, icon = pages[selected]
     scope_label = ctx.store or "Toàn hệ thống"
-    if selected == "Dự báo và tối ưu tồn kho":
-        scope_label = f"Dự báo và mô phỏng toàn hệ thống · Cảnh báo: {scope_label}"
+    if selected == "Dự báo và tối ưu tồn kho" and ctx.store:
+        scope_label = f"Dự báo toàn hệ thống · Cảnh báo tại {scope_label}"
     page_header(selected, icon, scope_label, latest)
     if "notice" in st.session_state:
         st.success(st.session_state["notice"])

@@ -21,7 +21,8 @@ def app(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "username,password", [(name, password) for name, password, *_ in accounts(lambda value: value)]
+    "username,password",
+    [(name, password) for name, password, *_ in accounts(lambda value: value)],
 )
 def test_login_and_every_allowed_page(app, username, password):
     app.run()
@@ -87,6 +88,8 @@ def test_new_forecast_and_inventory_results(app):
     app.session_state["user"] = "manager"
     app.run()
     app.radio(key="navigation").set_value("Dự báo và tối ưu tồn kho").run()
+    app.session_state["planning_tabs"] = "Đánh giá và thực nghiệm"
+    app.run()
     app.selectbox(key="forecast_version").set_value(
         "Nâng cấp sau khi đã xem Test"
     ).run()
@@ -125,6 +128,10 @@ def test_store_filters_empty_results_and_supplier_lead_state(app):
         con.execute("UPDATE suppliers SET lead_days=3 WHERE name=?", (names[0],))
         con.execute("UPDATE suppliers SET lead_days=14 WHERE name=?", (names[1],))
     app.radio(key="navigation").set_value("Dự báo và tối ưu tồn kho").run()
+    app.session_state["planning_tabs"] = "Cảnh báo và đề xuất nhập hàng"
+    app.run()
+    app.session_state["history_scenario"] = True
+    app.run()
     app.selectbox(key="alert_supplier").set_value(names[0]).run()
     app.slider(key=f"alert_lead_{names[0]}_3").set_value(10).run()
     app.selectbox(key="alert_supplier").set_value(names[1]).run()
@@ -176,7 +183,7 @@ def test_batch_and_report(app):
     app.radio(key="navigation").set_value("Giao dịch kho").run()
     app.selectbox(key="move_source").set_value(store)
     app.selectbox(key="move_product").set_value(items[0][0])
-    app.number_input(key="move_qty").set_value(2)
+    app.number_input(key="move_qty").set_value(2).run()
     app.text_area(key="extra_lines").set_value(items[1][0] + ",3")
     app.button(key="move_submit").click().run()
     assert not app.exception and not app.error
@@ -232,6 +239,8 @@ def test_smart_dashboard_request(app):
     app.session_state["user"] = "staff"
     app.run()
     assert not app.exception
+    app.session_state["home_details"] = True
+    app.run()
     app.selectbox(key="home_sku").set_value(pid).run()
     tag = "home_STR-1006_" + pid
     app.button(key=tag + "_request").click().run()
@@ -299,12 +308,14 @@ def test_dashboard_dates_and_link(app):
         first, last = date.fromisoformat(lo), date.fromisoformat(hi)
     assert app.selectbox(key="sales_period").value == "90 ngày gần nhất"
     expected = max(first, last - timedelta(days=89))
-    assert any(f"{expected:%d/%m/%Y} – {last:%d/%m/%Y}" in item.value
-               for item in app.caption)
+    assert any(
+        f"{expected:%d/%m/%Y} – {last:%d/%m/%Y}" in item.value for item in app.caption
+    )
     app.selectbox(key="sales_period").set_value("Toàn bộ dữ liệu").run()
     assert not app.exception
-    assert any(f"{first:%d/%m/%Y} – {last:%d/%m/%Y}" in item.value
-               for item in app.caption)
+    assert any(
+        f"{first:%d/%m/%Y} – {last:%d/%m/%Y}" in item.value for item in app.caption
+    )
     app.selectbox(key="sales_period").set_value("Tùy chỉnh thời gian").run()
     assert not app.exception
     assert app.date_input(key="sales_start").value == first
@@ -353,3 +364,60 @@ st.write(f"{start} / {end}")
     page.selectbox(key="sales_period").set_value("90 ngày gần nhất").run()
     assert not page.exception
     assert page.markdown[-1].value == "2026-01-25 / 2026-04-24"
+
+
+def test_shortcuts_read_without_writing(app):
+    import os
+    import sqlite3
+
+    def documents():
+        with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
+            return con.execute("SELECT count(*) FROM movements").fetchone()[0]
+
+    before = documents()
+    app.session_state["user"] = "manager"
+    app.run()
+    app.button(key="home_auto").click().run()
+    assert not app.exception and app.button(key="auto_document_run")
+    app.button(key="auto_document_pending").click().run()
+    assert app.selectbox(key="move_status_filter").value == "pending"
+    app.radio(key="navigation").set_value("Dự báo và tối ưu tồn kho").run()
+    assert len(app.get("plotly_chart")) == 1
+    assert not app.dataframe
+    app.session_state["forecast_compare"] = True
+    app.run()
+    assert len(app.dataframe) == 1
+    app.button(key="forecast_to_alerts").click().run()
+    assert not app.exception and app.button(key="auto_document_run")
+    assert documents() == before
+
+
+def test_scope_follows_selected_store_and_resets_draft(app):
+    app.session_state["user"] = "manager"
+    app.run()
+    app.radio(key="navigation").set_value("Giao dịch kho").run()
+    stores = app.selectbox(key="global_scope").options
+    for store in [stores[-1], stores[1]]:
+        app.text_area(key="extra_lines").set_value("OTHER,10")
+        app.text_input(key="move_note").set_value("ghi chú kho cũ")
+        app.selectbox(key="global_scope").set_value(store).run()
+        assert not app.exception
+        assert app.selectbox(key="move_source").value == store
+        assert not app.text_area(key="extra_lines").value
+        assert not app.text_input(key="move_note").value
+
+
+def test_table_returns_to_first_page_after_filter():
+    view = AppTest.from_string("""
+import streamlit as st
+import pandas as pd
+from src.ui_common import paged_table
+store = st.selectbox("Kho", ["A","B"])
+paged_table(pd.DataFrame({"qty": range(205)}), "Tồn kho", "demo", scope=store)
+""").run()
+    assert len(view.dataframe[0].value) == 100
+    view.number_input(key="page_demo").set_value(3).run()
+    assert len(view.dataframe[0].value) == 5
+    view.selectbox[0].set_value("B").run()
+    assert view.number_input(key="page_demo").value == 1
+    assert list(view.dataframe[0].value.iloc[:, 0]) == list(range(100))

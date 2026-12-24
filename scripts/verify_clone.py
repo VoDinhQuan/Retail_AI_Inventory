@@ -66,10 +66,10 @@ run(
         "-m",
         "mypy",
         "app.py",
-        "src/ui_common.py",
-        "src/ui_inventory.py",
-        "src/ui_analytics.py",
-        "src/ui_admin.py",
+        *[
+            str(path.relative_to(target))
+            for path in sorted((target / "src").glob("ui_*.py"))
+        ],
         "--follow-imports=silent",
         "--ignore-missing-imports",
     ],

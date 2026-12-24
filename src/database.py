@@ -4,7 +4,8 @@ from pathlib import Path
 import argparse
 import sqlite3
 from datetime import datetime
-from src.pipeline import ROOT
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def connect(path=None, readonly=False):

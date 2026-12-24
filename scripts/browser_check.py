@@ -5,6 +5,8 @@ from contextlib import closing
 import json
 import os
 import shutil
+import re
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -14,6 +16,10 @@ import argparse
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.demo_accounts import accounts
+
+credentials = {name: password for name, password, *_ in accounts(lambda value: value)}
 parser = argparse.ArgumentParser()
 parser.add_argument(
     "--output", default=str(ROOT / "results/final_polish/browser_verification.json")
@@ -56,14 +62,22 @@ def select(page, label, value):
     if field.input_value() == str(value):
         return
     container = page.get_by_test_id("stSelectbox").filter(has=field)
-    if str(value) in [line.strip() for line in container.inner_text().splitlines()]:
+    if any(
+        line.strip() == str(value) or line.strip().startswith(f"{value} · ")
+        for line in container.inner_text().splitlines()
+    ):
         return
     # A dependent widget can be replaced by a Streamlit rerun (e.g. transfer).
     for attempt in range(3):
         field.click()
         field.fill(str(value))
         try:
-            page.get_by_role("option", name=str(value), exact=True).click(timeout=4000)
+            page.get_by_role(
+                "option", name=re.compile(r"^" + re.escape(str(value)) + r"(?: · |$)")
+            ).first.click(timeout=6000)
+            page.get_by_test_id("stStatusWidget").wait_for(
+                state="hidden", timeout=90000
+            )
             return
         except PlaywrightTimeout:
             if attempt == 2:
@@ -119,7 +133,7 @@ def navigate(page, title):
 
 def login(page, user, password):
     page.get_by_role("textbox", name="Tên đăng nhập", exact=True).fill(user)
-    page.get_by_role("textbox", name="Mật khẩu", exact=True).fill(password)
+    page.get_by_label("Mật khẩu", exact=True).fill(password)
     page.get_by_role("button", name="Đăng nhập", exact=True).click()
     ready(page, "Tổng quan" if user == "manager" else "Tổng quan cửa hàng")
 
@@ -131,12 +145,16 @@ def post_document(page, kind, product, quantity, source=None, destination=None):
     if source is not None:
         select(page, "Kho nguồn", source)
     select(page, "Loại phiếu", kind)
-    select(page, "SKU", product)
+    select(page, "Mã và tên sản phẩm", product)
     if destination is not None:
-        select(page, "Kho nhận (dùng cho điều chuyển)", destination)
+        select(page, "Kho nhận", destination)
     page.get_by_role(
-        "spinbutton", name="Số lượng (kiểm kê: số đếm thực tế)", exact=True
+        "spinbutton",
+        name="Số đếm thực tế" if kind == "Kiểm kê" else "Số lượng",
+        exact=True,
     ).fill(str(quantity))
+    page.locator(".st-key-move_qty input").press("Enter")
+    page.get_by_test_id("stStatusWidget").wait_for(state="hidden")
     with closing(sqlite3.connect(TEST / "demo.db")) as db:
         previous = db.execute("SELECT COALESCE(MAX(id),0) FROM movements").fetchone()[0]
     page.get_by_role("button", name="Tạo phiếu chờ duyệt", exact=True).click()
@@ -151,12 +169,11 @@ def post_document(page, kind, product, quantity, source=None, destination=None):
     ready(page, "Giao dịch kho")
     page.get_by_role("tab", name="Lịch sử và duyệt phiếu").click()
     select(page, "Phiếu chờ duyệt", str(mid))
+    page.locator(f".st-key-confirm_{mid} label").click()
     page.get_by_role("button", name="Duyệt và cập nhật tồn", exact=True).click()
     page.get_by_text("Đã lưu thay đổi.", exact=True).wait_for()
     ready(page, "Giao dịch kho")
-    page.get_by_role("button", name="Duyệt và cập nhật tồn", exact=True).wait_for(
-        state="hidden"
-    )
+    page.locator(f".st-key-confirm_{mid}").wait_for(state="hidden")
     with closing(sqlite3.connect(TEST / "demo.db")) as db:
         assert (
             db.execute("SELECT status FROM movements WHERE id=?", (mid,)).fetchone()[0]
@@ -197,7 +214,9 @@ try:
         )
     )
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(
+            executable_path=os.environ.get("CHROMIUM_EXECUTABLE")
+        )
         page = browser.new_page(
             viewport={"width": 1440, "height": 1050}, device_scale_factor=1
         )
@@ -213,20 +232,24 @@ try:
         page.goto("http://127.0.0.1:8766")
         page.get_by_role("button", name="Đăng nhập", exact=True).wait_for(timeout=30000)
         page.screenshot(path=str(TEST / "login.png"), full_page=True)
-        for user, password in [("manager", "Manager123!"), ("staff", "Staff123!")]:
+        for user, password in credentials.items():
             login(page, user, password)
-            options = page.get_by_role("radio").all_text_contents()
-            # Read labels from the radio group; each native radio has a stable accessible name.
-            labels = page.locator('[data-testid="stRadio"] label').all_text_contents()[
-                1:
-            ]
+            labels = page.locator(
+                ".st-key-navigation label:has(input)"
+            ).all_text_contents()
             assert len(labels) == (5 if user == "manager" else 4), (user, labels)
             for i, title in enumerate(labels):
                 navigate(page, title)
                 screenshot(page, f"{user}_{i+1}.png")
                 for tab in page.get_by_role("tab").all():
                     tab.click()
-                    assert tab.get_attribute("aria-selected") == "true"
+                    tab.locator("xpath=self::*[@aria-selected='true']").wait_for(
+                        timeout=30000
+                    )
+                    page.get_by_test_id("stStatusWidget").wait_for(
+                        state="hidden", timeout=90000
+                    )
+                    assert not page.get_by_test_id("stException").count()
                     results.append(
                         dict(
                             check="tab",
@@ -264,9 +287,9 @@ try:
                         page.get_by_role(
                             "textbox", name="Tên tài khoản", exact=True
                         ).fill("chromium_staff")
-                        page.get_by_role(
-                            "textbox", name="Mật khẩu (để trống khi giữ mật khẩu cũ)"
-                        ).fill("LocalTest123!")
+                        page.get_by_label(
+                            "Mật khẩu (để trống khi giữ mật khẩu cũ)", exact=True
+                        ).fill(secrets.token_urlsafe(18))
                         page.get_by_role(
                             "button", name="Lưu tài khoản", exact=True
                         ).click()
@@ -287,18 +310,18 @@ try:
             pid, before = db.execute(
                 "SELECT product_id,qty FROM operational_stock WHERE store_id='STR-1006' AND qty>=10 ORDER BY product_id LIMIT 1"
             ).fetchone()
-        login(page, "staff", "Staff123!")
+        login(page, "staff", credentials["staff"])
         navigate(page, "Giao dịch kho")
         page.get_by_role("tab", name="Tạo phiếu").click()
-        select(page, "SKU", pid)
-        page.get_by_role(
-            "spinbutton", name="Số lượng (kiểm kê: số đếm thực tế)", exact=True
-        ).fill("2")
+        select(page, "Mã và tên sản phẩm", pid)
+        page.get_by_role("spinbutton", name="Số lượng", exact=True).fill("2")
+        page.locator(".st-key-move_qty input").press("Enter")
+        page.get_by_test_id("stStatusWidget").wait_for(state="hidden")
         page.get_by_role("textbox", name="Ghi chú", exact=True).fill(
             "Chromium acceptance check - disposable DB"
         )
         page.get_by_role("button", name="Tạo phiếu chờ duyệt", exact=True).click()
-        page.get_by_text("Đã lưu thay đổi.", exact=True).wait_for()
+        page.get_by_text("Tồn kho chưa thay đổi.", exact=False).first.wait_for()
         with closing(sqlite3.connect(TEST / "demo.db")) as db:
             mid = db.execute("SELECT max(id) FROM movements").fetchone()[0]
             assert (
@@ -315,10 +338,12 @@ try:
                 == before
             )
         page.get_by_role("button", name="Đăng xuất", exact=True).click()
-        login(page, "manager", "Manager123!")
+        login(page, "manager", credentials["manager"])
         navigate(page, "Giao dịch kho")
         page.get_by_role("tab", name="Lịch sử và duyệt phiếu").click()
         page.get_by_role("combobox", name="Phiếu chờ duyệt", exact=True).wait_for()
+        select(page, "Phiếu chờ duyệt", str(mid))
+        page.locator(f".st-key-confirm_{mid} label").click()
         page.get_by_role("button", name="Duyệt và cập nhật tồn", exact=True).click()
         page.get_by_text("Đã lưu thay đổi.", exact=True).wait_for()
         with closing(sqlite3.connect(TEST / "demo.db")) as db:
@@ -391,14 +416,15 @@ try:
         page.get_by_role("textbox", name="Tìm mã hoặc tên sản phẩm", exact=True).press(
             "Enter"
         )
+        page.get_by_text("Lọc theo ngành, danh mục và kinh doanh", exact=True).click()
         select(page, "Trạng thái kinh doanh", "Đang kinh doanh")
         ready(page, "Sản phẩm và tồn kho")
         screenshot(page, "store_search.png")
         results.append(dict(check="store_scope_and_product_search", status="passed"))
         navigate(page, "Dự báo và tối ưu tồn kho")
-        select(page, "Phương pháp", "Random Forest")
         select(page, "Khoảng dự báo (ngày)", "14")
         page.get_by_role("tab", name="Đánh giá và thực nghiệm").click()
+        select(page, "Phương pháp xem lại", "Random Forest")
         page.locator(".st-key-forecast_advanced summary").click()
         select(page, "Bộ kết quả", "Nâng cấp sau khi đã xem Test")
         select(page, "Cách dự báo", "Trực tiếp tổng horizon")
@@ -410,6 +436,7 @@ try:
             supplier = db.execute(
                 "SELECT name FROM suppliers ORDER BY name DESC LIMIT 1"
             ).fetchone()[0]
+        page.locator(".st-key-history_scenario summary").click()
         select(page, "Nhà cung cấp (Lead Time giả định)", supplier)
         ready(page, "Dự báo và tối ưu tồn kho")
         results.append(dict(check="supplier_filter", status="passed"))
@@ -429,7 +456,7 @@ try:
         page.set_viewport_size({"width": 390, "height": 844})
         page.get_by_role("textbox", name="Tên đăng nhập", exact=True).focus()
         page.keyboard.press("Tab")
-        assert page.get_by_role("textbox", name="Mật khẩu", exact=True).evaluate(
+        assert page.get_by_label("Mật khẩu", exact=True).evaluate(
             "(el)=>el===document.activeElement"
         )
         page.screenshot(path=str(TEST / "mobile_login.png"), full_page=True)

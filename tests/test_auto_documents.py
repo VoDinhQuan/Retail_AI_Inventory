@@ -109,14 +109,14 @@ def test_auto_document_panel_runs_only_on_button():
 from types import SimpleNamespace
 from unittest.mock import patch
 import streamlit as st
-from src.ui_analytics import automatic_documents
+from src.ui_replenishment import automatic_documents
 def create(*args):
     st.session_state.runs = st.session_state.get('runs', 0) + 1
     return dict(documents=1, imports=2, transfers=0, units=12)
 if 'notice' in st.session_state:
     st.success(st.session_state.pop('notice'))
 with patch('src.auto_documents.create_forecast_documents', side_effect=create):
-    automatic_documents(SimpleNamespace(store='A', user='lead', con=None))
+    automatic_documents(SimpleNamespace(store='A', user='lead', con=None, manager=True))
 """, default_timeout=15).run()
     assert not page.exception
     assert "runs" not in page.session_state
@@ -126,3 +126,20 @@ with patch('src.auto_documents.create_forecast_documents', side_effect=create):
     assert "Tồn kho chưa thay đổi" in page.success[0].value
     page.run()
     assert page.session_state["runs"] == 1
+
+
+def test_dashboard_summary_separates_stock_from_alerts(warehouse):
+    from src.reporting import overview_stock
+
+    summary, alerts = overview_stock(warehouse, "clerk")
+    assert summary == {"skus": 5, "stores": 1, "units": 2, "unknown": 1}
+    assert set(alerts.product_id) == {"P", "Q", "N", "X"}
+    assert set(alerts.loc[alerts.status.eq("Hết hàng"), "product_id"]) == {"Q", "N"}
+    with pytest.raises(ValueError):
+        overview_stock(warehouse, "clerk", "B")
+    current, _ = overview_stock(warehouse, "lead")
+    assert current["units"] == 102 and current["stores"] == 2
+    create_forecast_documents(warehouse, "lead", "A")
+    after, alerts = overview_stock(warehouse, "clerk")
+    assert after == summary
+    assert alerts.pending_qty.sum() == 53

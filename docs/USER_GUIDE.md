@@ -2,7 +2,7 @@
 
 ## Khởi động
 
-Cài đặt theo README. Dùng localhost với tài khoản mẫu manager và staff được khởi tạo theo README. Trước buổi trình diễn, sao lưu cả `data/retail.db` và `data/demo.db`. Không dùng database dự phòng để ghi đè khi ứng dụng đang chạy.
+Cài đặt theo README. Dùng localhost với tài khoản mẫu manager và staff được khởi tạo theo [cấu hình mẫu](../src/demo_accounts.py). Trước buổi trình diễn, sao lưu cả `data/retail.db` và `data/demo.db`. Không dùng database dự phòng để ghi đè khi ứng dụng đang chạy.
 
 ## Kịch bản Quản lý
 
@@ -11,15 +11,15 @@ Cài đặt theo README. Dùng localhost với tài khoản mẫu manager và st
 3. Quản trị → Danh mục: thêm nhóm, brand hoặc ĐVT. Sửa tên; mục đã tham chiếu chỉ ngừng hoạt động, không xóa cứng. Quản trị → Sản phẩm: thêm SKU demo, cập nhật thông tin hoặc bỏ “Đang kinh doanh” để xóa mềm.
 4. Quản trị → Nhà cung cấp: chỉnh Lead Time và nhấn Lưu. Trình bày rõ đây là giả định. Quản trị → Tài khoản: tạo Nhân viên, gán kho; sửa quyền, trạng thái hoặc mật khẩu. Không thể tự khóa/hạ quyền tài khoản đang dùng.
 5. Nhập – xuất – kiểm kê: với kho chưa biết tồn, lập phiếu Kiểm kê trước; COUNT là số đếm thực tế, không phải chênh lệch. Duyệt để xác lập tồn. Sau đó lập Nhập/Xuất, kiểm tra pending chưa đổi tồn; duyệt mới đổi tồn.
-6. Điều chuyển: chọn hai kho khác nhau đã có tồn SKU, tạo và duyệt. Kiểm tra lịch sử ở cả hai kho và Báo cáo thống kê → Sổ biến động. Tổng tồn hai kho không đổi.
-7. Thử xuất vượt tồn: duyệt báo “Không đủ hàng”, phiếu vẫn pending, tồn không đổi. Duyệt thành công không thể thực hiện lần hai. Có thể từ chối phiếu pending.
+6. Điều chuyển: chọn hai kho khác nhau đã có tồn SKU, tạo và duyệt. Kiểm tra lịch sử ở cả hai kho và Giao dịch kho → Báo cáo nhập – xuất – tồn → Sổ biến động chi tiết. Tổng tồn hai kho không đổi.
+7. Thử xuất vượt số lượng khả dụng. Màn hình cảnh báo và chặn gửi. Hệ thống kiểm tra lại số dư khi duyệt. Duyệt thành công không thể thực hiện lần hai. Có thể từ chối phiếu pending.
 8. Dự báo AI/ML: chọn SKU và kỳ 7/14/30 ngày. Phương pháp được chọn theo Validation. Chọn thủ công trong Đánh giá và thực nghiệm. Mốc dự báo là 25/04/2026. Chọn bộ kết quả nâng cấp để so direct/recursive, MAE/RMSE/WAPE/Bias; chọn Validation trước khi trình bày Test.
 9. Cảnh báo: chọn nhà cung cấp, lead/review và buffer. Toàn hệ thống chỉ áp dụng 100 SKU đã chọn, cần đủ coverage. Lead Time vượt phạm vi 30 ngày sẽ không tạo đề xuất thiếu căn cứ. Bảng kịch bản này chỉ dùng tham khảo; xem Tự động lập phiếu từ dự báo để chạy lập phiếu demo tại từng kho.
-10. Thực nghiệm tồn kho: đổi 50%/75%/100%, xem hai chính sách, chi phí, fill rate và danh sách SKU bị loại. Báo cáo thống kê tải CSV doanh thu và nhập–xuất–tồn; chênh lệch đối soát phải bằng 0 ở cặp có tồn đầu đã biết.
+10. Thực nghiệm tồn kho: đổi 50%/75%/100%, xem hai chính sách, chi phí, fill rate và danh sách SKU bị loại. Tải CSV doanh thu ở Tổng quan → Báo cáo kinh doanh và đối soát ở Giao dịch kho → Báo cáo nhập – xuất – tồn; chênh lệch đối soát phải bằng 0 ở cặp có tồn đầu đã biết.
 
 ## Kịch bản Nhân viên
 
-Đăng xuất manager rồi đăng nhập staff. Chỉ thấy năm trang được cấp quyền và kho STR-1006. Có thể tra cứu, lập phiếu nhập/xuất/kiểm kê; không có quyền duyệt, điều chuyển, sửa danh mục/tài khoản hoặc thực nghiệm gộp. Cảnh báo cửa hàng dùng Moving Average 28 ngày tại cửa hàng. Lập phiếu rồi đăng nhập lại manager để duyệt. Staff xem lịch sử điều chuyển nhận hàng trong kho được giao.
+Đăng xuất manager rồi đăng nhập staff. Chỉ thấy bốn trang được cấp quyền và kho STR-1006. Có thể tra cứu, lập phiếu nhập/xuất/kiểm kê; không có quyền duyệt, điều chuyển, sửa danh mục/tài khoản hoặc thực nghiệm gộp. Cảnh báo cửa hàng dùng Moving Average 28 ngày tại cửa hàng. Lập phiếu rồi đăng nhập lại manager để duyệt. Staff xem lịch sử điều chuyển nhận hàng trong kho được giao.
 
 ## Câu hỏi bảo vệ nên chuẩn bị
 
@@ -33,11 +33,11 @@ Cài đặt theo README. Dùng localhost với tài khoản mẫu manager và st
 - Chi phí giữ kho = tồn cuối tuần × giá vốn × 20%/52; shortage = lượng thiếu × giá vốn × 50%; ordering = 5 khi lượng đặt > 0. Không bao gồm mua hàng hoặc định giá pipeline cuối kỳ.
 - Tồn đầu 50/75/100% là giả định (làm tròn xuống đơn vị nguyên), không phải số đo mới. 27/100 SKU đủ điều kiện không đại diện toàn ngành.
 
-Giới hạn hiện tại: phiếu đơn SKU, báo cáo demo toàn kỳ từ migration, không đơn mua thật, không ERP/thông báo đẩy, không quản lý lô/hạn sử dụng. Tiền tệ và quyền phân phối dataset chưa xác minh. Giao diện dùng widget native, có mô tả biểu đồ/bảng và nhãn; không tuyên bố chứng nhận WCAG.
+Báo cáo demo lọc ngày UTC từ mốc khởi tạo sổ. Phiếu có thể gồm nhiều SKU. Hệ thống chỉ ghi giao dịch trong kho demo. Tiền tệ và quyền phân phối dataset chưa xác minh. Giao diện dùng widget native, có mô tả biểu đồ/bảng và nhãn; không tuyên bố chứng nhận WCAG.
 
-## Các điểm đã chỉnh ở bản final-polish
+## Cách đọc các chỉ số
 
-- Dashboard dùng đúng SKU/cửa hàng trong scope, ghi riêng doanh thu/bán lịch sử và tồn demo. Số cảnh báo nhanh dùng Lead Time nhà cung cấp, review 7 ngày, buffer 25%; thay tham số kịch bản ở trang cảnh báo không thay dữ liệu cấu hình.
+- Dashboard dùng đúng SKU/cửa hàng trong scope, ghi riêng doanh thu/bán lịch sử và tồn demo. Cảnh báo nhanh xét SKU đang kinh doanh, tồn hiện tại và ngưỡng đã lưu. Kịch bản lịch sử có tham số riêng và không sửa cấu hình.
 - Trang sản phẩm có bộ lọc ngành hàng/danh mục/tồn/active. Cửa hàng chỉ liệt kê các cặp từng ghi nhận; không tìm thấy SKU chưa từng có không có nghĩa tồn 0. Xem phần mở rộng để phân biệt lịch sử bán/tồn/snapshot.
 - Cảnh báo không bỏ hàng chậm bán hoặc thiếu lịch sử. Lọc rủi ro Cao/Trung bình để xử lý trước; lọc Chưa đánh giá để kiểm kê/kiểm tra dữ liệu. Đổi nhà cung cấp hoặc Lead cấu hình sẽ nạp đúng slider. Không nhập thêm SKU ngừng kinh doanh.
 - Dự báo nâng cấp chọn strategy và split, xem backtest từng SKU: trục y là tổng horizon, trục x là origin. Không xem đường này như lượng bán theo từng ngày. Tổng ở đầu phần nâng cấp lấy đúng backtest đang lọc.
@@ -80,7 +80,7 @@ Các biểu đồ ML dùng số liệu lịch sử toàn hệ thống. Kịch b�
 ### Liên kết các trang
 
 - **Tổng quan** → **Kỳ bán hàng lịch sử** lọc KPI doanh thu, sản lượng, biểu đồ, ABC, top bán và báo cáo tháng theo cùng phạm vi. Tồn và phiếu chờ là số hiện tại. Muốn tra sổ kho theo ngày, mở Giao dịch kho → Báo cáo nhập – xuất – tồn, chọn ngày UTC.
-- **Sản phẩm và tồn kho** → tìm SKU, chọn trạng thái và kho. CSV tải xuống có cùng dòng và cột với bảng, dùng tên trường dữ liệu. Trong **Lịch sử và thao tác nhanh**, chọn cặp SKU và kho để xem phiếu hoặc mở form kiểm kê, nhập. Nếu chưa có tồn, kiểm kê trước.
+- **Sản phẩm và tồn kho** → tìm SKU, chọn trạng thái và kho. Mỗi trang hiển thị tối đa 100 dòng. Bật **Hiện đủ cột** để xem ngưỡng, lượng giữ chỗ và thông tin bổ sung. CSV chứa đủ các cột và toàn bộ dòng sau lọc, kể cả các trang khác. Trong **Lịch sử và thao tác nhanh**, chọn cặp SKU và kho để xem phiếu hoặc mở form kiểm kê, nhập. Nếu chưa có tồn, kiểm kê trước.
 - **Giao dịch kho** → khả dụng bằng tồn ghi nhận trừ lượng chờ xuất và chờ điều chuyển đi. Duyệt vẫn kiểm tra số dư thực tế. Nếu số dư hoặc ngưỡng đổi trong lúc mở đề xuất, quay lại cảnh báo để tạo lại bản nháp.
 - **Quản trị** → để ngừng kinh doanh, bỏ chọn Đang kinh doanh, đánh dấu xác nhận và lưu. Dữ liệu phiếu cũ vẫn được giữ.
 - **Dự báo** → chọn kỳ 7, 14 hoặc 30 ngày. So sánh phương pháp đang xem với phương pháp có WAPE thấp nhất trên tập xác thực cùng kỳ. Sản lượng bán là đại diện cho nhu cầu. Nếu tổng tồn không đủ độ bao phủ, không dùng tổng một phần để tính ngày thiếu.
@@ -88,13 +88,22 @@ Các biểu đồ ML dùng số liệu lịch sử toàn hệ thống. Kịch b�
 
 ## Tự động hóa và cách trình diễn
 
-**Lập phiếu hàng loạt từ dự báo:** mở Dự báo và tối ưu tồn kho → Cảnh báo và đề xuất nhập hàng (nhân viên mở Cảnh báo và đề xuất nhập hàng). Chọn kho, bấm **Chạy dự báo và tự lập phiếu**. Hệ thống tính MA28 theo lịch sử tại kho và dùng ngưỡng đã lưu nếu có, nếu chưa có thì ước tính theo thời gian giao, chu kỳ 7 ngày và đệm 25% cho lần chạy. Chỉ xét SKU hoạt động, có lịch sử đủ 28 ngày, lượng bán dương, tồn đã biết, nhà cung cấp hoạt động và kỳ bảo vệ không quá 30 ngày. Quản lý được ưu tiên điều chuyển nếu cả hai kho có ngưỡng đã lưu và nguồn dư đủ sau giữ chỗ; nếu không, lập phiếu nhập. Nhóm phiếu theo kho/nhà cung cấp hoặc tuyến điều chuyển. Bỏ qua SKU đã có phiếu chờ đến kho; chạy lại không tạo phiếu chờ trùng. Vào **Xem phiếu chờ duyệt** để xác nhận giao dịch thực tế. Phiếu xuất bán và kiểm kê phải có giao dịch/số đếm thực, không tự sinh từ dự báo. Dữ liệu MA28 dùng cho demo tại kho, không phân bổ kết quả ML toàn hệ thống thành doanh số từng kho. Không có chạy nền hay gửi đơn mua hàng ra ngoài.
+### Lập và duyệt phiếu tự động
 
+1. Tại **Tổng quan**, nhấn **Lập phiếu tự động**. Cũng có thể mở trực tiếp **Giao dịch kho → Lập phiếu tự động** hoặc mục **Cảnh báo và đề xuất nhập hàng**.
+2. Kiểm tra kho cần bổ sung. Chỉ khi bấm **Chạy dự báo và tự lập phiếu** hệ thống mới tạo phiếu chờ. Nhân viên chỉ được lập phiếu nhập cho kho phân công.
+3. Nhấn **Xem phiếu chờ duyệt**. Quản lý đối chiếu mã phiếu, kho, người lập, từng dòng và số lượng thực tế. Xác nhận rồi nhấn **Duyệt và cập nhật tồn** khi giao dịch đã diễn ra. Nếu từ chối, ghi lý do. Có thể quay lại danh sách qua **Tổng quan → Phiếu chờ**.
+4. Kiểm tra sổ trong **Giao dịch kho → Báo cáo nhập – xuất – tồn**.
+
+Hệ thống tính MA28 theo lịch sử tại kho và dùng ngưỡng đã lưu nếu có, nếu chưa có thì ước tính theo thời gian giao, chu kỳ 7 ngày và đệm 25% cho lần chạy. Chỉ xét SKU hoạt động, có lịch sử đủ 28 ngày, lượng bán dương, tồn đã biết, nhà cung cấp hoạt động và kỳ bảo vệ không quá 30 ngày. Quản lý được ưu tiên điều chuyển nếu cả hai kho có ngưỡng đã lưu và nguồn dư đủ sau giữ chỗ; nếu không, lập phiếu nhập. Nhóm phiếu theo kho/nhà cung cấp hoặc tuyến điều chuyển. Bỏ qua SKU đã có phiếu chờ đến kho; chạy lại không tạo phiếu chờ trùng. Vào **Xem phiếu chờ duyệt** để xác nhận giao dịch thực tế. Phiếu xuất bán và kiểm kê phải có giao dịch/số đếm thực, không tự sinh từ dự báo. Dữ liệu MA28 dùng cho demo tại kho, không phân bổ kết quả ML toàn hệ thống thành doanh số từng kho. Không có chạy nền hay gửi đơn mua hàng ra ngoài.
+
+
+### Kiểm tra khi trình diễn
 
 1. Mở Tổng quan. Kỳ mặc định là 90 ngày tính tới ngày cuối dữ liệu bán (hoặc toàn bộ nếu lịch sử ngắn hơn). Trong Kỳ bán hàng lịch sử, chọn nhanh 7, 30, 90, 180, 365 ngày, toàn bộ dữ liệu hoặc tùy chỉnh từ ngày đến ngày. Các kỳ tính cả hai ngày đầu và cuối; ngày chọn không vượt phạm vi lịch sử. Kiểm tra so sánh với kỳ liền trước có cùng số ngày. Nếu vượt biên lịch sử của kho hoặc mẫu số không dương, phần trăm tương ứng được bỏ qua. Phiếu và tồn lấy số hiện hành. Nhấn Hết hàng, Sắp hết hàng, Tồn dư hoặc Phiếu chờ để mở đúng bộ lọc.
 2. Ở Dự báo nhu cầu, chọn kỳ 7, 14 hoặc 30 ngày. Lần đầu hệ thống chọn SKU có tổng dự báo lớn nhất. Với cùng tổng, ưu tiên lượng bán 28 ngày cuối cao hơn rồi mã tăng dần. Dự báo 0 nằm cuối và vẫn xem được. Thử chọn SKU khác rồi đổi kỳ. Chỉ chuyển sang SKU đầu nếu chưa chủ động chọn hoặc lựa chọn không còn hợp lệ.
 3. Mở Đánh giá và thực nghiệm để chọn phương pháp xem lại. Thao tác này không đổi dự báo tự động. Bảng nâng cấp là một thí nghiệm riêng.
-4. Trong Tổng quan, mở Ưu tiên nhập và phiếu chờ duyệt. Chọn kho và SKU. Mục Ngưỡng theo SKU và kho hiển thị cơ sở tính. Kiểm tra lịch sử cũ có còn phù hợp trước khi lưu. Thiếu dữ liệu thì nhập ngưỡng thủ công. Các thanh trượt Cấu hình nâng cao ở trang cảnh báo chỉ dùng thử kịch bản lịch sử, ghi nhớ trong phiên theo nhà cung cấp.
+4. Trong Tổng quan, mở Ưu tiên nhập và phiếu chờ duyệt. Chọn kho và SKU. Mục Ngưỡng theo SKU và kho hiển thị cơ sở tính. Kiểm tra lịch sử cũ có còn phù hợp trước khi lưu. Thiếu dữ liệu thì nhập ngưỡng thủ công. Các thanh trượt trong Kịch bản dự báo lịch sử ở trang cảnh báo chỉ dùng thử kịch bản lịch sử, ghi nhớ trong phiên theo nhà cung cấp.
 5. Khi lập phiếu nhập, xem lượng đề nghị, nhà cung cấp và lượng chờ. Khi xuất, đối chiếu lượng khả dụng và dự kiến cần bổ sung. Khi kiểm kê, kiểm tra ghi chú tự điền và bổ sung nguyên nhân thực tế nếu biết.
 6. Nếu có gợi ý điều chuyển, bấm để mở phiếu điền sẵn, kiểm tra cả hai kho, gửi chờ duyệt rồi xác nhận khi phù hợp. Mở trang hoặc đổi lọc không tạo phiếu. Phiếu đề xuất có thể giảm lượng nhưng không được vượt phần thiếu.
 7. Mở báo cáo nhập xuất tồn, lọc kho và kỳ, đối chiếu số dư rồi tải CSV. Tên gồm loại báo cáo, phạm vi và ngày xuất hoặc hai mốc báo cáo. Giá trị đầu/cuối để mở đại diện toàn bộ phần dữ liệu tương ứng.
