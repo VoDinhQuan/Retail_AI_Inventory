@@ -6,6 +6,7 @@ from src.operations import create, approve, reject, stock_report
 from src.reporting import live_stock
 from src.ui_common import show, download, action, paged_table
 from src.ui_navigation import open_pending
+from src.ui_design import stock_preview
 from src.ui_replenishment import automatic_documents
 
 
@@ -22,7 +23,11 @@ def movements(ctx):
     )
     if entry.open:
         with entry:
-            movement_form(ctx)
+            with st.container(key="movement_edit"):
+                left, right = st.columns([1.8, 1])
+                with left, st.container(key="ui_card_entry", border=True):
+                    st.subheader("Thông tin phiếu", anchor=False)
+                    movement_form(ctx, right)
     elif automatic.open:
         with automatic:
             automatic_documents(ctx)
@@ -34,7 +39,7 @@ def movements(ctx):
             stock_reports(ctx)
 
 
-def movement_form(ctx):
+def movement_form(ctx, right):
     if st.session_state.pop("reset_movement", False):
         for widget in ("move_note", "extra_lines", "move_qty"):
             st.session_state.pop(widget, None)
@@ -50,7 +55,7 @@ def movement_form(ctx):
     if not stores or not ids:
         st.info("Chưa có sản phẩm hoặc kho khả dụng.")
         return
-    with st.container(key="ui_card_movement_form", border=True):
+    with st.container(key="movement_fields"):
         c1, c2 = st.columns(2)
         choices = stores if ctx.manager else [ctx.store]
         if st.session_state.pop("source_from_scope", False):
@@ -151,6 +156,9 @@ def movement_form(ctx):
         st.info(
             f"Đề xuất tại {dest or source} · {pid} · {names[pid]}. Kiểm tra số lượng và lý do trước khi gửi duyệt."
         )
+    preview = right.container(key="ui_card_preview", border=True)
+    preview.subheader("Dự kiến tồn kho", anchor=False)
+    preview.caption("Theo sản phẩm và số lượng đang chọn")
     blocked = False
     if kind == "IN" and not current.empty and current.pending_qty.iloc[0] > 0:
         st.warning("Đã có phiếu chờ nhập cho mã hàng này.")
@@ -163,7 +171,7 @@ def movement_form(ctx):
             else live_stock(ctx.con, ctx.user, warehouse, pid)
         )
         if pair.empty or pd.isna(pair.stock.iloc[0]):
-            st.info(f"{warehouse} chưa biết tồn, cần kiểm kê.")
+            preview.info(f"{warehouse} chưa biết tồn, cần kiểm kê.")
             blocked = blocked or kind != "COUNT"
             continue
         before = int(pair.stock.iloc[0])
@@ -178,14 +186,8 @@ def movement_form(ctx):
             if kind == "COUNT"
             else before + qty if kind == "IN" or warehouse == dest else before - qty
         )
-        with st.container(key=f"stock_preview_{warehouse}", border=True):
-            st.caption(f"{warehouse} · {pid} · Dự kiến sau khi duyệt dòng này")
-            for col, label, number in zip(
-                st.columns(3),
-                ("Tồn hiện tại", "Thay đổi", "Tồn sau duyệt"),
-                (f"{before:,}", f"{after-before:+,}", f"{after:,}"),
-            ):
-                col.metric(label, number)
+        with preview:
+            stock_preview(warehouse, pid, before, after)
         if kind == "COUNT":
             st.info(
                 f"Thừa {after-before}"
@@ -212,8 +214,8 @@ def movement_form(ctx):
                 st.session_state.move_note = hint
             st.session_state.count_hint = hint
     if kind != "COUNT" and not qty and not blocked:
-        st.caption("Nhập số lượng lớn hơn 0 để gửi phiếu.")
-    with st.form("movement_form", enter_to_submit=False):
+        preview.caption("Nhập số lượng lớn hơn 0 để gửi phiếu.")
+    with st.form("movement_form", enter_to_submit=False, border=False):
         extra = ""
         if snapshot is None:
             with st.expander("Thêm sản phẩm khác vào phiếu"):
@@ -223,7 +225,11 @@ def movement_form(ctx):
                     key="extra_lines",
                 )
                 st.caption("Các dòng đã nhập vẫn được gửi khi thu gọn mục này.")
-        note = st.text_input("Ghi chú", key="move_note")
+        note = st.text_input(
+            "Ghi chú",
+            key="move_note",
+            placeholder="Lý do giao dịch hoặc thông tin giao nhận",
+        )
         go = st.form_submit_button(
             "Tạo phiếu chờ duyệt",
             type="primary",
@@ -246,7 +252,7 @@ def movement_form(ctx):
                 interactive=True,
             )
         )
-    st.caption("Số dư chỉ thay đổi sau khi quản lý duyệt phiếu.")
+    preview.caption("Số dư chỉ thay đổi sau khi quản lý duyệt phiếu.")
 
 
 def parse_lines(text):
@@ -327,52 +333,67 @@ def movement_history(ctx):
     ]
     if "reason" in frame:
         fields.append("reason")
-    paged_table(
-        frame[fields].rename(columns={"qty": "Số lượng"}),
-        "Lịch sử theo dòng phiếu",
-        "movements",
-        scope=(ctx.store, status, filter_kind),
+    # Put review first when following a pending shortcut, history first otherwise.
+    first_panel, second_panel = st.container(), st.container()
+    approval, listing = (
+        (first_panel, second_panel)
+        if ctx.manager and status == "pending"
+        else (second_panel, first_panel)
     )
+    with listing:
+        paged_table(
+            frame[fields].rename(columns={"qty": "Số lượng"}),
+            "Lịch sử theo dòng phiếu",
+            "movements",
+            scope=(ctx.store, status, filter_kind),
+        )
     if ctx.manager:
         pending = frame[frame.status.eq("pending")]
         if not pending.empty:
-            mid = st.selectbox(
-                "Phiếu chờ duyệt",
-                pending.document_id.unique().tolist(),
-                key="approve_id",
-            )
-            details = pending[pending.document_id.eq(mid)]
-            first = details.iloc[0]
-            route = first.store_id + (
-                f" → {first.destination}" if first.destination else ""
-            )
-            st.subheader(f"Phiếu #{mid} · {kinds[first.kind]} · {route}")
-            st.caption(
-                f"{len(details)} dòng · {details.qty.sum():,} đơn vị · Người lập {first.created_by}"
-            )
-            show(
-                details[["product_id", "qty", "note"]].rename(
-                    columns={"qty": "Số lượng"}
-                ),
-                "Kiểm tra toàn bộ dòng trước khi duyệt",
-            )
-            if len(details) == 1 and first.note:
-                st.text(first.note)
-            label = (
-                "Đã nhận đủ hàng và xác nhận cập nhật tồn"
-                if details.kind.iloc[0] == "IN"
-                else "Xác nhận giao dịch và số lượng thực tế"
-            )
-            confirmed = st.checkbox(label, key=f"confirm_{mid}")
-            a, b = st.columns(2)
-            if a.button("Duyệt và cập nhật tồn", type="primary", key="approve_submit"):
-                if confirmed:
-                    action(lambda: approve(ctx.con, ctx.user, int(mid)))
-                else:
-                    st.warning("Cần xác nhận trước khi duyệt.")
-            reason = st.text_input("Lý do từ chối", key=f"reject_{mid}")
-            if b.button("Xác nhận từ chối phiếu", key="reject_submit"):
-                action(lambda: reject(ctx.con, ctx.user, int(mid), reason))
+            with approval, st.container(border=True, key="ui_card_approval"):
+                mid = st.selectbox(
+                    "Phiếu chờ duyệt",
+                    pending.document_id.unique().tolist(),
+                    key="approve_id",
+                )
+                details = pending[pending.document_id.eq(mid)]
+                first = details.iloc[0]
+                route = first.store_id + (
+                    f" → {first.destination}" if first.destination else ""
+                )
+                st.subheader(f"Phiếu #{mid} · {kinds[first.kind]} · {route}")
+                st.caption(
+                    f"{len(details)} dòng · {details.qty.sum():,} đơn vị · Người lập {first.created_by}"
+                )
+                show(
+                    details[["product_id", "qty", "note"]].rename(
+                        columns={"qty": "Số lượng"}
+                    ),
+                    "Kiểm tra toàn bộ dòng trước khi duyệt",
+                )
+                if len(details) == 1 and first.note:
+                    st.text(first.note)
+                label = (
+                    "Đã nhận đủ hàng và xác nhận cập nhật tồn"
+                    if details.kind.iloc[0] == "IN"
+                    else "Xác nhận giao dịch và số lượng thực tế"
+                )
+                a, b = st.columns(2)
+                confirmed = a.checkbox(label, key=f"confirm_{mid}")
+                if a.button(
+                    "Duyệt và cập nhật tồn", type="primary", key="approve_submit"
+                ):
+                    if confirmed:
+                        action(lambda: approve(ctx.con, ctx.user, int(mid)))
+                    else:
+                        st.warning("Cần xác nhận trước khi duyệt.")
+                reason = b.text_input(
+                    "Lý do từ chối",
+                    key=f"reject_{mid}",
+                    placeholder="Nhập lý do để từ chối",
+                )
+                if b.button("Xác nhận từ chối phiếu", key="reject_submit"):
+                    action(lambda: reject(ctx.con, ctx.user, int(mid), reason))
     download(frame, "phieu_kho", ctx.store)
 
 

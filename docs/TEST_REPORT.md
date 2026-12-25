@@ -53,3 +53,12 @@ Mỗi trang được mở trước một lần, sau đó chạy lại ba lần b
 | Quản trị | 0 | 0 | 22 | 15 |
 
 Biểu đồ chi tiết, bảng so sánh và báo cáo vẫn truy cập được khi mở đúng thẻ hoặc mục mở rộng. Bộ nhớ đệm chỉ dành cho truy vấn lịch sử. Dữ liệu vận hành được đọc lại khi màn hình chạy lại.
+
+## Thiết kế lại giao diện ngày 25/12/2026
+
+Bản kiểm thử dùng Python 3.12 và Streamlit 1.68.0, chạy trên dữ liệu mẫu tách riêng gồm 48 SKU và 3 kho. Tên sản phẩm và tên danh mục được đặt dài để kiểm tra bố cục. Không thay đổi hai database của người dùng hoặc huấn luyện lại mô hình.
+
+- Pytest đạt 95 ca. Bổ sung kiểm tra tìm kiếm theo mô tả gốc và khôi phục mô tả đầy đủ khi chuyển chế độ bảng. Lệnh chạy là `python -m pytest -q -k "not frozen_skus_selected_only_from_train"`. Một ca xác minh tập SKU huấn luyện cần dữ liệu gốc.
+- Chromium đạt 42 mục kiểm tra với hai vai trò, gồm tạo và duyệt phiếu, kiểm kê, xuất, điều chuyển, lọc sản phẩm, xem thực nghiệm và tải CSV. Khi chạy lặp lại, có một lượt chờ quá hạn lúc gửi phiếu nhập trên bản sao thử nghiệm. Đã chỉnh bài kiểm tra để chờ đúng SKU, số lượng dự kiến và trạng thái nút gửi. Lượt cuối đạt 42 mục, không ghi nhận lỗi trang hoặc console.
+- Kiểm tra bố cục ở các chiều rộng 390, 960, 1.366 và 1.440 px. Màn hình hẹp dùng cuộn ngang bên trong bảng. Đã đối chiếu vị trí bộ chọn kỳ, nhãn danh mục, các chỉ số, bảng sản phẩm và nút xử lý phiếu.
+- Compileall và kiểm tra kiểu ứng dụng cùng 10 mô-đun giao diện bằng mypy đạt. Chưa chạy trên bộ dữ liệu gốc của đồ án hoặc trực tiếp trên Cốc Cốc.

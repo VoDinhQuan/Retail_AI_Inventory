@@ -421,3 +421,27 @@ paged_table(pd.DataFrame({"qty": range(205)}), "Tồn kho", "demo", scope=store)
     view.selectbox[0].set_value("B").run()
     assert view.number_input(key="page_demo").value == 1
     assert list(view.dataframe[0].value.iloc[:, 0]) == list(range(100))
+
+
+def test_compact_list_keeps_search_and_full_description(app):
+    import os
+    import sqlite3
+
+    original = "PROD-111111 SEG-222222 Giày mẫu giao diện"
+    with sqlite3.connect(os.environ["RETAIL_DB"]) as con:
+        sku = con.execute(
+            "SELECT product_id FROM products ORDER BY product_id LIMIT 1"
+        ).fetchone()[0]
+        con.execute(
+            "UPDATE products SET description=? WHERE product_id=?", (original, sku)
+        )
+    app.session_state["user"] = "manager"
+    app.run()
+    app.radio(key="navigation").set_value("Sản phẩm và tồn kho").run()
+    app.text_input(key="products_search").set_value(original).run()
+    assert not app.exception
+    compact = app.dataframe[0].value
+    assert set(compact["Mã SKU"]) == {sku}
+    assert set(compact["Mô tả"]) == {"Giày mẫu giao diện"}
+    app.toggle(key="products_full_columns").set_value(True).run()
+    assert set(app.dataframe[0].value["Mô tả"]) == {original}

@@ -15,14 +15,16 @@ def automatic_documents(ctx):
     from src.auto_documents import create_forecast_documents
     import sqlite3
 
-    with st.container(border=True, key="ui_card_auto_documents"):
-        st.subheader("Tự động lập phiếu từ dự báo")
+    with st.container(key="auto_layout"):
+        entry, notes = st.columns([1.75, 1])
+    with entry, st.container(border=True, key="ui_card_auto_documents"):
+        st.subheader("Tự động lập phiếu từ dự báo", anchor=False)
         st.caption(
-            "Dùng lượng bán trung bình 28 ngày tại kho demo. Phiếu chờ duyệt chưa làm thay đổi tồn."
+            "Tính lượng cần bổ sung từ mức bán trung bình 28 ngày tại kho đã chọn."
         )
         if ctx.store:
             store = ctx.store
-            st.write(f"Kho xử lý: **{store}**")
+            st.badge(f"Kho xử lý · {store}", icon=":material/storefront:")
         else:
             stores = ctx.query("SELECT store_id FROM stores ORDER BY store_id")
             store = st.selectbox(
@@ -68,13 +70,19 @@ def automatic_documents(ctx):
                     st.rerun()
                 else:
                     st.info("Không có đề xuất đủ điều kiện hoặc đã có phiếu chờ.")
-        with st.expander("Cách tính và điều kiện lập phiếu"):
-            st.write(
-                "Dùng ngưỡng đã lưu. Nếu chưa có, hệ thống ước tính ngưỡng cho lần này từ lượng bán, thời gian giao, chu kỳ 7 ngày và đệm 25%."
-            )
-            st.caption(
-                "Bỏ qua mã đã chờ nhập, chưa kiểm kê, thiếu lịch sử bán dương hoặc có thời gian giao trên 23 ngày. Xuất bán và kiểm kê cần số liệu thực tế."
-            )
+    with notes, st.container(key="ui_card_steps", border=True):
+        st.subheader("Quy trình xác nhận", anchor=False)
+        st.markdown("**1.** Kiểm tra kho và chạy dự báo.")
+        st.markdown("**2.** Xem từng dòng trong phiếu chờ duyệt.")
+        st.markdown("**3.** Quản lý xác nhận khi hàng đã giao nhận.")
+        st.caption("Phiếu chờ duyệt chưa làm thay đổi tồn.")
+    with st.expander("Cách tính và điều kiện lập phiếu"):
+        st.write(
+            "Dùng ngưỡng đã lưu. Nếu chưa có, hệ thống ước tính ngưỡng cho lần này từ lượng bán, thời gian giao, chu kỳ 7 ngày và đệm 25%."
+        )
+        st.caption(
+            "Bỏ qua mã đã chờ nhập, chưa kiểm kê, thiếu lịch sử bán dương hoặc có thời gian giao trên 23 ngày. Xuất bán và kiểm kê cần số liệu thực tế."
+        )
 
 
 def replenishment(ctx, data, key):

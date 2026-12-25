@@ -1,6 +1,7 @@
 """Enterprise presentation tokens. No database, authorization or policy logic."""
 
 from pathlib import Path
+from html import escape
 
 import streamlit as st
 
@@ -11,19 +12,49 @@ def apply_theme():
 
 
 def brand():
-    st.html(
-        '<div class="retail-brand" translate="no"><div class="retail-brand-mark" aria-hidden="true">R</div><div><div class="retail-brand-name">Retail AI</div><div class="retail-brand-caption">QUẢN LÝ TỒN KHO</div></div></div>'
-    )
+    st.html("""
+    <div class="ri-brand" translate="no">
+      <div><strong>Retail <span>AI</span></strong><small>Quản lý tồn kho</small></div>
+    </div>
+    """)
 
 
-def page_header(title, icon, store, latest):
+def account(user, manager):
+    role = "Quản lý" if manager else "Nhân viên"
+    st.html(f"""<div class="ri-account">
+        <span aria-hidden="true">{escape(user[:1].upper())}</span>
+        <div><strong>{escape(user)}</strong><small>{role}</small></div>
+    </div>""")
+
+
+def page_header(title, store, latest, *, period=False):
+    """Leave the sales period beside the title on the overview only."""
     with st.container(key="page_heading", gap="xsmall"):
-        st.title(
-            "Sản phẩm & tồn kho" if title == "Sản phẩm và tồn kho" else title,
-            anchor=False,
-            icon=f":material/{icon}:",
-        )
-        st.caption(f"{store or 'Toàn hệ thống'} · Lịch sử đến {latest} · Kho demo")
+        left, right = st.columns([2.4, 1], vertical_alignment="center")
+        with left:
+            st.title(
+                "Sản phẩm & tồn kho" if title == "Sản phẩm và tồn kho" else title,
+                anchor=False,
+            )
+            st.html(f"""<div class="ri-context">
+              <span>{escape(store)}</span><span>Lịch sử đến {escape(latest)}</span>
+              <span class="ri-demo">Kho demo</span></div>""")
+        if period:
+            return right
+    return None
+
+
+def stock_preview(warehouse, pid, before, after):
+    """A compact preview for one line, including both legs of a transfer."""
+    color = "loss" if after < before else "gain" if after > before else "same"
+    st.html(f"""
+    <div class="ri-stock">
+      <div class="ri-route"><strong>{escape(warehouse)}</strong><span>{escape(pid)}</span></div>
+      <div>Tồn hiện tại <b>{before:,}</b></div>
+      <div>Thay đổi <b class="{color}">{after-before:+,}</b></div>
+      <div class="ri-total">Tồn sau duyệt <b>{after:,}</b></div>
+    </div>
+    """)
 
 
 def section(label, description=None):
@@ -32,17 +63,24 @@ def section(label, description=None):
         st.caption(description)
 
 
-def metric_row(items, group):
-    for number, (column, (label, value)) in enumerate(
-        zip(st.columns(len(items)), items)
-    ):
-        with column.container(border=False, key=f"kpi_{group}_{number}"):
-            icons = (
-                ("payments", "point_of_sale", "inventory_2", "warning")
-                if group == "overview"
-                else ("category", "inventory_2", "production_quantity_limits", "help")
-            )
-            st.metric(f":material/{icons[number]}: {label}", value)
+def metric_row(items, group, details=()):
+    icons = {
+        "overview": ("payments", "shopping_bag", "inventory_2", "warning_amber"),
+        "products": (
+            "category",
+            "inventory_2",
+            "production_quantity_limits",
+            "help_outline",
+        ),
+        "forecast": ("query_stats", "shopping_bag", "calendar_month"),
+    }
+    with st.container(key=f"metrics_{group}"):
+        columns = st.columns(len(items), gap="small")
+        for number, (column, (label, value)) in enumerate(zip(columns, items)):
+            with column.container(key=f"kpi_{group}_{number}", gap="xsmall"):
+                st.metric(f":material/{icons[group][number]}: {label}", value)
+                if details:
+                    st.caption(details[number])
 
 
 def status_style(value):

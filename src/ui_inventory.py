@@ -22,16 +22,18 @@ SALES_PERIODS = {
 }
 
 
-def sales_period_filter(earliest, latest):
+def sales_period_filter(earliest, latest, slot=None):
     if earliest is None or latest is None:
         st.info("Chưa có lịch sử bán hàng để chọn kỳ thống kê.")
         return None, None
-    filters, dates = st.columns([1, 2], vertical_alignment="center")
+    filters = slot if slot is not None else st
+    dates = st
     period = filters.selectbox(
         "Kỳ bán hàng lịch sử",
         list(SALES_PERIODS),
         index=2,
         key="sales_period",
+        icon=":material/date_range:",
         label_visibility="collapsed",
         help="Kỳ này chỉ lọc doanh thu, lượng bán và phân tích bán hàng.",
     )
@@ -60,18 +62,18 @@ def sales_period_filter(earliest, latest):
         start, end = sales_period_bounds(earliest, latest, SALES_PERIODS[period])
         st.session_state.sales_last_range = (start, end)
         dates.caption(
-            f"Kỳ bán {start:%d/%m/%Y} – {end:%d/%m/%Y} · Tồn kho và phiếu chờ theo hiện tại"
+            f"Kỳ bán {start:%d/%m/%Y} – {end:%d/%m/%Y} · Tồn kho và phiếu chờ tính theo hiện tại"
         )
     return start, end
 
 
-def overview(ctx):
+def overview(ctx, *, period_slot=None):
     bounds = ctx.history(
         "SELECT date(min(date)) lo,date(max(date)) hi FROM historical.sales"
     ).iloc[0]
     latest = pd.Timestamp(bounds.hi).date() if bounds.hi else None
     earliest = pd.Timestamp(bounds.lo).date() if bounds.lo else None
-    start, end = sales_period_filter(earliest, latest)
+    start, end = sales_period_filter(earliest, latest, period_slot)
     if start and end and start > end:
         st.warning("Ngày bắt đầu sau ngày kết thúc. Vui lòng chọn lại kỳ bán.")
         return
@@ -88,7 +90,7 @@ def overview(ctx):
         return
     with st.spinner("Đang tải chỉ số trong phạm vi đã chọn…"):
         total = business_totals(ctx.con, ctx.user, ctx.store, start, end)
-        comments = []
+        comments = ["Trong kỳ bán", "Đơn vị trong kỳ"]
         if start and end and latest and end <= latest:
             prior = start - timedelta(days=(end - start).days + 1)
             if prior >= earliest:
@@ -105,14 +107,10 @@ def overview(ctx):
                     previous = business_totals(
                         ctx.con, ctx.user, ctx.store, prior, start - timedelta(days=1)
                     )
-                    comments = [
-                        change_text(label, total[k], previous[k])
-                        for k, label in [
-                            ("revenue", "Doanh thu"),
-                            ("gross_sales", "Lượng bán"),
-                        ]
-                    ]
-                    comments = [t for t in comments if t]
+                    for i, key in enumerate(("revenue", "gross_sales")):
+                        trend = change_text("", total[key], previous[key]).strip()
+                        if trend:
+                            comments[i] = f"{trend.capitalize()} so với kỳ trước"
         inventory, alerts = overview_stock(ctx.con, ctx.user, ctx.store)
     with summary:
         metric_row(
@@ -133,11 +131,12 @@ def overview(ctx):
                 ),
             ],
             "overview",
+            [
+                *comments,
+                f"{inventory['skus']:,} SKU ở {inventory['stores']:,} kho",
+                "Hết hoặc sắp hết hàng",
+            ],
         )
-        if comments:
-            st.caption(
-                " · ".join(comments) + f" so với {(end-start).days+1} ngày trước đó."
-            )
         grouped = ctx.con.execute(
             "SELECT 1 FROM sqlite_master WHERE name='movement_groups'"
         ).fetchone()
@@ -150,44 +149,46 @@ def overview(ctx):
             + (" AND (m.store_id=? OR m.destination=?)" if ctx.store else ""),
             (ctx.store, ctx.store) if ctx.store else (),
         )
-        title, shortcut = st.columns([2, 1], vertical_alignment="center")
-        title.subheader("Việc cần xử lý")
-        shortcut.button(
-            "Lập phiếu tự động",
-            icon=":material/auto_awesome:",
-            key="home_auto",
-            on_click=open_automatic,
-            width="stretch",
-        )
-        buttons = st.columns(4)
-        for button, status, count in zip(
-            buttons,
-            ["Hết hàng", "Sắp hết hàng", "Tồn dư"],
-            [
-                alerts.status.eq("Hết hàng").sum(),
-                alerts.status.eq("Sắp hết hàng").sum(),
-                alerts.status.eq("Tồn dư").sum(),
-            ],
-        ):
-            button.button(
-                f"{status} · {count:,}",
-                on_click=open_stock_filter,
-                args=(status,),
-                key="goto_" + status,
-                width="stretch",
-            )
-        buttons[3].button(
-            f"Phiếu chờ · {pending.document_id.nunique():,}",
-            on_click=open_pending,
-            key="goto_pending",
-            width="stretch",
-        )
-        st.caption(
-            f"{inventory['skus']:,} SKU · {inventory['stores']} kho · "
-            f"{inventory['unknown']:,} cặp SKU–kho chưa biết tồn · "
-            f"{alerts.risk.eq('Chưa đánh giá').sum():,} cặp chưa đánh giá được rủi ro. "
-            "Dữ liệu nguồn chưa xác định đơn vị tiền tệ."
-        )
+        with st.container(key="overview_middle"):
+            trend, tasks = st.columns([1.95, 1], gap="small")
+            with trend:
+                revenue_trend(
+                    ctx,
+                    where,
+                    args,
+                    daily=bool(start and end and (end - start).days < 90),
+                )
+            with tasks, st.container(key="ui_card_tasks", border=True, gap="small"):
+                st.subheader("Việc cần xử lý", anchor=False)
+                for status, icon in (
+                    ("Hết hàng", "remove_shopping_cart"),
+                    ("Sắp hết hàng", "schedule"),
+                    ("Tồn dư", "inventory_2"),
+                ):
+                    count = alerts.status.eq(status).sum()
+                    st.button(
+                        f"{status} **{count:,}**",
+                        icon=f":material/{icon}:",
+                        on_click=open_stock_filter,
+                        args=(status,),
+                        key="goto_" + status,
+                        width="stretch",
+                    )
+                st.button(
+                    f"Phiếu chờ duyệt **{pending.document_id.nunique():,}**",
+                    icon=":material/assignment:",
+                    on_click=open_pending,
+                    key="goto_pending",
+                    width="stretch",
+                )
+                st.button(
+                    "Lập phiếu tự động",
+                    icon=":material/auto_awesome:",
+                    type="primary",
+                    key="home_auto",
+                    on_click=open_automatic,
+                    width="stretch",
+                )
         with st.expander(
             "Ưu tiên nhập và phiếu chờ duyệt", key="home_details", on_change="rerun"
         ) as details:
@@ -201,8 +202,11 @@ def overview(ctx):
                         scope=ctx.store,
                     )
                     st.button("Mở lịch sử phiếu chờ", on_click=open_pending)
-        overview_charts(
-            ctx, where, args, daily=bool(start and end and (end - start).days < 90)
+        category_chart(ctx, where, args)
+        st.caption(
+            f"{inventory['unknown']:,} cặp SKU–kho chưa biết tồn · "
+            f"{alerts.risk.eq('Chưa đánh giá').sum():,} cặp chưa đủ dữ liệu đánh giá rủi ro · "
+            "Nguồn chưa xác định đơn vị tiền tệ."
         )
         with st.expander(
             "Sản phẩm bán chạy và phân tích ABC", key="home_abc", on_change="rerun"
@@ -244,7 +248,7 @@ def overview(ctx):
                 )
 
 
-def overview_charts(ctx, where, args, daily=False):
+def revenue_trend(ctx, where, args, daily=False):
     length = 10 if daily else 7
     frame = ctx.history(
         f"SELECT substr(date,1,{length}) month,SUM(revenue) revenue FROM historical.sales"
@@ -255,60 +259,60 @@ def overview_charts(ctx, where, args, daily=False):
     if frame.empty:
         st.info("Chưa có dữ liệu bán trong kỳ đã chọn.")
         return
+    name = "Doanh thu theo ngày" if daily else "Doanh thu theo tháng"
+    figure = px.line(frame, x="month", y="revenue", markers=len(frame) <= 15)
+    figure.update_xaxes(
+        type="date", tickformat="%d/%m" if daily else "%m/%Y", nticks=7, title=None
+    )
+    figure.update_yaxes(title=None, rangemode="tozero", nticks=6)
+    date_format = "%d/%m/%Y" if daily else "%m/%Y"
+    figure.update_traces(
+        line_color="#345be6",
+        line_width=2.6,
+        fill="tozeroy",
+        fillcolor="rgba(52,91,230,.09)",
+        marker=dict(size=8, line=dict(width=2, color="white")),
+        hovertemplate="%{x|" + date_format + "}<br>Doanh thu %{y:,.0f}<extra></extra>",
+    )
+    chart(figure, name, height=276)
+
+
+def category_chart(ctx, where, args):
     categories = ctx.history(
         "SELECT p.category,SUM(s.revenue) revenue FROM sales s JOIN historical.products p USING(product_id)"
         + where
         + " GROUP BY p.category ORDER BY revenue DESC LIMIT 10",
         args,
     )
-    line, bar = st.columns([1.1, 1], gap="medium")
-    with line:
-        line_chart = px.line(
-            frame,
-            x="month",
-            y="revenue",
-            markers=len(frame) <= 15,
-            labels={"month": "Ngày" if daily else "Tháng", "revenue": "Doanh thu ròng"},
-        )
-        line_chart.update_xaxes(
-            type="date", tickformat="%d/%m" if daily else "%m/%Y", title=None
-        )
-        line_chart.update_yaxes(title=None)
-        line_chart.update_traces(
-            line_color="#225ad1",
-            line_width=2.2,
-            fill="tozeroy",
-            fillcolor="rgba(37,99,235,0.07)",
-        )
-        chart(
-            line_chart,
-            "Doanh thu theo ngày" if daily else "Doanh thu theo tháng",
-            height=315,
-        )
-    with bar:
-        import textwrap
-
-        figure = px.bar(
-            categories,
-            x="revenue",
-            y="category",
-            orientation="h",
-            labels={"category": "", "revenue": "Doanh thu ròng"},
-            title="Doanh thu theo danh mục",
-        )
-        figure.update_traces(marker_color="#0b8578")
-        figure.update_xaxes(title=None)
-        figure.update_yaxes(
-            title=None,
-            autorange="reversed",
-            tickvals=categories.category,
-            ticktext=[
-                "<br>".join(textwrap.wrap(str(value), 23))
-                for value in categories.category
-            ],
-            automargin=True,
-        )
-        chart(figure, "Doanh thu theo danh mục trong phạm vi đã chọn", height=315)
+    if categories.empty:
+        return
+    categories["category"] = categories.category.fillna("Chưa phân loại")
+    # A separate y tick per category keeps long names from overlapping.
+    figure = px.bar(
+        categories, x="revenue", y="category", orientation="h", text="revenue"
+    )
+    figure.update_traces(
+        marker_color="#109886",
+        width=0.55,
+        texttemplate="%{x:,.0f}",
+        textposition="auto",
+        hovertemplate="%{y}<br>Doanh thu %{x:,.0f}<extra></extra>",
+    )
+    figure.update_xaxes(title=None, nticks=6)
+    figure.update_yaxes(
+        title=None,
+        autorange="reversed",
+        automargin=True,
+        tickvals=categories.category,
+        ticks="outside",
+        tickcolor="rgba(0,0,0,0)",
+        ticklen=9,
+        ticktext=[
+            str(c) if len(str(c)) <= 36 else str(c)[:34] + "…"
+            for c in categories.category
+        ],
+    )
+    chart(figure, "Doanh thu theo danh mục", height=85 + len(categories) * 35)
 
 
 def business_report(ctx, where, args):

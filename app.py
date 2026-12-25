@@ -11,7 +11,7 @@ from src.ui_products import products
 from src.ui_movements import movements
 from src.ui_analytics import planning, alerts
 from src.ui_admin import admin
-from src.ui_design import apply_theme, brand, page_header
+from src.ui_design import apply_theme, brand, page_header, account
 
 st.set_page_config(
     page_title="Retail AI Inventory | Phân tích bán lẻ",
@@ -40,10 +40,10 @@ with closing(connect(db_path())) as con:
         )
         st.stop()
     if "user" not in st.session_state:
-        _, center, _ = st.columns([1, 1.3, 1])
-        with center, st.container(border=True, key="login_panel"):
-            st.title("Retail AI Inventory", icon=":material/inventory_2:")
-            st.caption("Đăng nhập để quản lý kho và xem dự báo nhu cầu.")
+        with st.container(key="login_panel"):
+            brand()
+            st.title("Đăng nhập", anchor=False)
+            st.caption("Sử dụng tài khoản quản lý hoặc nhân viên kho.")
             with st.form("login", border=False):
                 username = st.text_input("Tên đăng nhập", key="login_username")
                 password = st.text_input(
@@ -88,6 +88,7 @@ with closing(connect(db_path())) as con:
                 ["Toàn hệ thống"] + stores,
                 key="global_scope",
                 on_change=scope_changed,
+                icon=":material/storefront:",
             )
             if manager
             else assigned
@@ -96,37 +97,33 @@ with closing(connect(db_path())) as con:
             st.caption(f"Kho phân công: {assigned}")
     ctx = Context(con, user, None if scope == "Toàn hệ thống" else scope)
     pages = {
-        "Tổng quan" if manager else "Tổng quan cửa hàng": (overview, "dashboard"),
-        "Sản phẩm và tồn kho": (products, "inventory_2"),
-        "Giao dịch kho": (movements, "swap_horiz"),
+        "Tổng quan" if manager else "Tổng quan cửa hàng": overview,
+        "Sản phẩm và tồn kho": products,
+        "Giao dịch kho": movements,
     }
     if manager:
         pages.update(
             {
-                "Dự báo và tối ưu tồn kho": (planning, "query_stats"),
-                "Quản trị": (admin, "settings"),
+                "Dự báo và tối ưu tồn kho": planning,
+                "Quản trị": admin,
             }
         )
     else:
-        pages["Cảnh báo và đề xuất nhập hàng"] = (alerts, "notifications_active")
+        pages["Cảnh báo và đề xuất nhập hàng"] = alerts
     allowed = list(pages)
     with st.sidebar:
+        st.html('<div class="ri-label">Điều hướng</div>')
         selected = st.radio(
             "Chức năng", allowed, key="navigation", label_visibility="collapsed"
         )
-        st.divider()
-        st.badge(
-            f"{user} · " + ("Quản lý" if manager else "Nhân viên"),
-            icon=":material/person:",
-            color="blue",
-        )
+        account(user, manager)
         latest = ctx.history("SELECT date(max(date)) FROM historical.sales").iat[0, 0]
         latest = (
             date.fromisoformat(latest).strftime("%d/%m/%Y")
             if latest
             else "chưa xác định"
         )
-        with st.expander("Đổi mật khẩu"):
+        with st.expander("Đổi mật khẩu", icon=":material/lock:"):
             with st.form("password_change", clear_on_submit=True):
                 old = st.text_input("Mật khẩu hiện tại", type="password")
                 new = st.text_input("Mật khẩu mới", type="password")
@@ -137,12 +134,15 @@ with closing(connect(db_path())) as con:
         ):
             st.session_state.clear()
             st.rerun()
-    render, icon = pages[selected]
+    render = pages[selected]
     scope_label = ctx.store or "Toàn hệ thống"
     if selected == "Dự báo và tối ưu tồn kho" and ctx.store:
         scope_label = f"Dự báo toàn hệ thống · Cảnh báo tại {scope_label}"
-    page_header(selected, icon, scope_label, latest)
+    period_slot = page_header(selected, scope_label, latest, period=render is overview)
     if "notice" in st.session_state:
         st.success(st.session_state["notice"])
         del st.session_state["notice"]
-    render(ctx)
+    if render is overview:
+        overview(ctx, period_slot=period_slot)
+    else:
+        render(ctx)

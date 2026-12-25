@@ -45,31 +45,37 @@ def products(ctx):
                 "Tồn đã biết (đơn vị)",
                 f"{pairs.qty.sum():,.0f}" if pairs.qty.notna().any() else "—",
             ),
-            ("Cặp SKU–kho hết hàng", f"{pairs.qty.eq(0).sum():,}"),
-            ("Cặp SKU–kho chưa biết tồn", f"{pairs.qty.isna().sum():,}"),
+            ("SKU–kho hết hàng", f"{pairs.qty.eq(0).sum():,}"),
+            ("SKU–kho chưa biết tồn", f"{pairs.qty.isna().sum():,}"),
         ],
         "products",
     )
-    with st.container(border=True, key="ui_card_product_filters"):
-        search, c3 = st.columns([2, 1])
+    with st.container(key="product_filters"):
+        search, c3, advanced, export = st.columns(
+            [3.6, 1.8, 1.1, 1.0], vertical_alignment="bottom"
+        )
         term = search.text_input(
             "Tìm mã hoặc tên sản phẩm",
             key="products_search",
+            icon=":material/search:",
             placeholder="Nhập mã SKU hoặc mô tả sản phẩm…",
         )
         display = display[
             display.product_id.str.contains(term, case=False, regex=False)
             | display.description.fillna("").str.contains(term, case=False, regex=False)
         ]
-        c1, c2, c4 = st.expander("Lọc theo ngành, danh mục và kinh doanh").columns(3)
-        division = c1.selectbox(
+        more = advanced.popover(
+            "Bộ lọc", icon=":material/tune:", width="stretch", key="product_more"
+        )
+        more.markdown("**Lọc theo ngành, danh mục và kinh doanh**")
+        division = more.selectbox(
             "Ngành hàng",
             ["Tất cả"] + sorted(display.division.dropna().unique()),
             key="products_division",
         )
         if division != "Tất cả":
             display = display[display.division.eq(division)]
-        category = c2.selectbox(
+        category = more.selectbox(
             "Danh mục",
             ["Tất cả"] + sorted(display.category.dropna().unique()),
             key="products_category",
@@ -91,7 +97,7 @@ def products(ctx):
             ],
             key="products_stock_state",
         )
-        active = c4.selectbox(
+        active = more.selectbox(
             "Trạng thái kinh doanh",
             ["Tất cả", "Đang kinh doanh", "Ngừng kinh doanh"],
             key="products_active",
@@ -109,10 +115,6 @@ def products(ctx):
         display["action"] = display.action.mask(
             display.slow_moving.eq(True) & display.status.eq("An toàn"),
             "Tạm hạn chế nhập",
-        )
-        counts, export = st.columns([4, 1], vertical_alignment="center")
-        counts.caption(
-            f"{display.product_id.nunique():,} SKU phù hợp · {len(display):,} dòng tồn kho"
         )
         display["status"] = display.status.fillna(display.stock_state)
         display.loc[display.qty.isna(), "status"] = display.stock_state
@@ -152,11 +154,24 @@ def products(ctx):
                 "order",
                 "action",
             ]
-            detail = st.toggle("Hiện đủ cột", key="products_full_columns")
+            toolbar = st.container(
+                horizontal=True, vertical_alignment="center", key="product_toolbar"
+            )
+            toolbar.caption(
+                f"{display.product_id.nunique():,} SKU · {len(display):,} dòng tồn kho"
+            )
+            detail = toolbar.toggle("Hiện đủ cột", key="products_full_columns")
+            visible = display[columns if detail else compact].copy()
+            if not detail:
+                # Keep the source text intact for search, exports and full view.
+                visible["description"] = visible.description.str.replace(
+                    r"^PROD-\d+\s+SEG-\d+\s+(?=\S)", "", regex=True
+                )
             paged_table(
-                display[columns if detail else compact],
+                visible,
                 "Số dư và đề xuất theo kho",
                 "products",
+                toolbar=toolbar,
                 scope=(ctx.store, term, division, category, stock_state, active),
             )
             if display.empty:

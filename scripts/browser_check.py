@@ -13,7 +13,11 @@ import sys
 import time
 import urllib.request
 import argparse
-from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
+from playwright.sync_api import (
+    expect,
+    sync_playwright,
+    TimeoutError as PlaywrightTimeout,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -138,6 +142,27 @@ def login(page, user, password):
     ready(page, "Tổng quan" if user == "manager" else "Tổng quan cửa hàng")
 
 
+def enter_quantity(page, kind, product, quantity):
+    """Wait for the chosen SKU and the new preview before submitting the form."""
+    preview = page.locator(".ri-stock").filter(has_text=product).first
+    preview.wait_for(timeout=30000)
+    field = page.locator(".st-key-move_qty input")
+    field.fill(str(quantity))
+    field.press("Enter")
+    if kind == "Kiểm kê":
+        expect(preview.locator(".ri-total b")).to_have_text(
+            f"{quantity:,}", timeout=30000
+        )
+    else:
+        change = quantity if kind == "Nhập kho" else -quantity
+        expect(preview.locator("b.gain, b.loss")).to_have_text(
+            f"{change:+,}", timeout=30000
+        )
+    expect(
+        page.get_by_role("button", name="Tạo phiếu chờ duyệt", exact=True)
+    ).to_be_enabled()
+
+
 def post_document(page, kind, product, quantity, source=None, destination=None):
     """Drive the existing form and approve the new pending line on the test DB."""
     navigate(page, "Giao dịch kho")
@@ -148,13 +173,7 @@ def post_document(page, kind, product, quantity, source=None, destination=None):
     select(page, "Mã và tên sản phẩm", product)
     if destination is not None:
         select(page, "Kho nhận", destination)
-    page.get_by_role(
-        "spinbutton",
-        name="Số đếm thực tế" if kind == "Kiểm kê" else "Số lượng",
-        exact=True,
-    ).fill(str(quantity))
-    page.locator(".st-key-move_qty input").press("Enter")
-    page.get_by_test_id("stStatusWidget").wait_for(state="hidden")
+    enter_quantity(page, kind, product, quantity)
     with closing(sqlite3.connect(TEST / "demo.db")) as db:
         previous = db.execute("SELECT COALESCE(MAX(id),0) FROM movements").fetchone()[0]
     page.get_by_role("button", name="Tạo phiếu chờ duyệt", exact=True).click()
@@ -314,9 +333,7 @@ try:
         navigate(page, "Giao dịch kho")
         page.get_by_role("tab", name="Tạo phiếu").click()
         select(page, "Mã và tên sản phẩm", pid)
-        page.get_by_role("spinbutton", name="Số lượng", exact=True).fill("2")
-        page.locator(".st-key-move_qty input").press("Enter")
-        page.get_by_test_id("stStatusWidget").wait_for(state="hidden")
+        enter_quantity(page, "Nhập kho", pid, 2)
         page.get_by_role("textbox", name="Ghi chú", exact=True).fill(
             "Chromium acceptance check - disposable DB"
         )
@@ -416,8 +433,9 @@ try:
         page.get_by_role("textbox", name="Tìm mã hoặc tên sản phẩm", exact=True).press(
             "Enter"
         )
-        page.get_by_text("Lọc theo ngành, danh mục và kinh doanh", exact=True).click()
+        page.locator(".st-key-product_more button").first.click()
         select(page, "Trạng thái kinh doanh", "Đang kinh doanh")
+        page.keyboard.press("Escape")
         ready(page, "Sản phẩm và tồn kho")
         screenshot(page, "store_search.png")
         results.append(dict(check="store_scope_and_product_search", status="passed"))

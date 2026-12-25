@@ -6,6 +6,7 @@ import streamlit as st
 from src.ui_common import show, chart, download, paged_table
 from src.automation import METHODS, rank_forecasts, change_text
 from src.ui_navigation import open_alerts
+from src.ui_design import metric_row
 from src.ui_replenishment import automatic_documents, replenishment
 from src.ui_research import evaluation, experiments
 
@@ -38,10 +39,13 @@ def forecasts(ctx, *, render_chart=True):
     )
     if "forecast_horizon" not in st.session_state:
         st.session_state.forecast_horizon = st.session_state.get("last_horizon", 7)
-    with st.container(border=True, key="ui_card_forecast_filters"):
+    with st.container(key="forecast_filters"):
         left, right = st.columns([3, 1])
         horizon = right.selectbox(
-            "Khoảng dự báo (ngày)", [7, 14, 30], key="forecast_horizon"
+            "Khoảng dự báo (ngày)",
+            [7, 14, 30],
+            key="forecast_horizon",
+            icon=":material/date_range:",
         )
         st.session_state.last_horizon = horizon
         ranked = rank_forecasts(frame, metrics, horizon, first, recent)
@@ -68,6 +72,7 @@ def forecasts(ctx, *, render_chart=True):
             "Sản phẩm theo lượng dự báo",
             ranked.index.tolist(),
             key="forecast_product",
+            icon=":material/search:",
             on_change=remember,
             format_func=lambda x: f"{x} · {names.get(x,x)} · Dự báo {ranked.at[x,'total']:,.1f} đơn vị",
         )
@@ -75,14 +80,6 @@ def forecasts(ctx, *, render_chart=True):
     if not render_chart:
         return pid, model, horizon
     score = ranked.at[pid, "WAPE"]
-    if pd.isna(score):
-        st.warning(
-            f"Thiếu WAPE xác thực hợp lệ. Dùng {model} dự phòng vì có đủ chuỗi ngày."
-        )
-    else:
-        st.caption(
-            f"Tự chọn {model} · WAPE xác thực thấp nhất cho kỳ {horizon} ngày trong các chuỗi hợp lệ ({score:.2f}%)."
-        )
     frame = frame[frame.product_id.eq(pid) & frame.model.isin(METHODS)].copy()
     frame["date"] = pd.to_datetime(frame.date, errors="coerce").dt.strftime("%Y-%m-%d")
     frame["forecast"] = pd.to_numeric(frame.forecast, errors="coerce")
@@ -106,12 +103,17 @@ def forecasts(ctx, *, render_chart=True):
         .reset_index()
         .tail(60)
     )
-    for col, label, value in zip(
-        st.columns(3),
-        (f"Dự báo {horizon} ngày", f"Đã bán {horizon} ngày trước", "Dự báo mỗi ngày"),
-        (pred.forecast.sum(), history.actual.tail(horizon).sum(), pred.forecast.mean()),
-    ):
-        col.metric(label, f"{value:,.1f}", border=True)
+    metric_row(
+        [
+            (f"Dự báo {horizon} ngày", f"{pred.forecast.sum():,.1f}"),
+            (
+                f"Đã bán {horizon} ngày trước",
+                f"{history.actual.tail(horizon).sum():,.1f}",
+            ),
+            ("Dự báo mỗi ngày", f"{pred.forecast.mean():,.1f}"),
+        ],
+        "forecast",
+    )
     from src.policy import recommendation
 
     stock, known, total = ctx.con.execute(
@@ -123,8 +125,6 @@ def forecasts(ctx, *, render_chart=True):
     ).fetchone()
     previous = history.actual.tail(horizon).sum()
     comment = change_text("Dự báo", pred.forecast.sum(), previous)
-    if comment:
-        st.caption(f"{comment} so với {horizon} ngày bán ngay trước mốc dự báo.")
     if pred.forecast.eq(0).all():
         st.info("Toàn bộ kỳ dự báo bằng 0. Chưa thể kết luận nhu cầu thực bằng 0.")
     plot = pd.concat([history, pred[["date", "forecast"]]], ignore_index=True).rename(
@@ -147,7 +147,7 @@ def forecasts(ctx, *, render_chart=True):
     figure.update_traces(
         selector={"name": "Dự báo"}, line_color="#087F73", line_dash="dash"
     )
-    figure.update_xaxes(type="date", tickformat="%d/%m")
+    figure.update_xaxes(type="date", tickformat="%d/%m", title=None, nticks=7)
     figure.add_vrect(
         x0=str(first.date()),
         x1=pred.date.iloc[-1],
@@ -156,7 +156,33 @@ def forecasts(ctx, *, render_chart=True):
         line_width=0,
         layer="below",
     )
-    chart(figure, f"Lượng bán và dự báo từ {first.strftime('%d/%m/%Y')}", height=340)
+    with st.container(key="forecast_results"):
+        graph, method = st.columns([2.05, 1])
+        with graph:
+            chart(figure, f"Lượng bán và dự báo từ {first:%d/%m/%Y}", height=296)
+        with method, st.container(key="ui_card_method", border=True):
+            st.subheader("Phương pháp dự báo", anchor=False)
+            st.badge(f"{model} · Tự động", icon=":material/check_circle:", color="blue")
+            if pd.isna(score):
+                st.warning(
+                    "Thiếu WAPE xác thực. Dùng phương pháp dự phòng có đủ chuỗi ngày."
+                )
+            else:
+                st.markdown(f"**WAPE {score:.2f}%**")
+                st.caption(
+                    f"Sai số thấp nhất trên tập xác thực trong các phương pháp đủ dữ liệu cho kỳ {horizon} ngày."
+                )
+            if comment:
+                st.write(f"{comment} so với {horizon} ngày trước đó.")
+            st.button(
+                "Cảnh báo và lập phiếu theo kho",
+                key="forecast_to_alerts",
+                on_click=open_alerts,
+                icon=":material/arrow_forward:",
+                icon_position="right",
+                width="stretch",
+                type="primary",
+            )
     st.caption(
         f"Bình quân 28 ngày cuối {history.actual.tail(28).mean():.2f} đơn vị/ngày · Tồn demo {stock if known else '—'} tại {known}/{total} kho có số liệu."
     )
@@ -214,15 +240,7 @@ def forecasts(ctx, *, render_chart=True):
             st.caption("Thiếu cấu hình giao hàng hoặc chuỗi dự báo cho toàn kỳ bảo vệ.")
     else:
         st.caption("Chưa đủ số liệu tồn để ước tính ngày thiếu toàn hệ thống.")
-    export, link = st.columns([1, 2])
-    with export:
-        download(pred, "du_bao_lich_su")
-    link.button(
-        "Xem cảnh báo và lập phiếu theo kho",
-        key="forecast_to_alerts",
-        on_click=open_alerts,
-        icon=":material/arrow_forward:",
-    )
+    download(pred, "du_bao_lich_su")
     return pid, model, horizon
 
 

@@ -14,20 +14,29 @@ def admin(ctx):
     )
     if section is None:
         st.caption("Chọn một mục quản trị để tiếp tục.")
-    elif section == "Sản phẩm":
-        product_editor(ctx)
-    elif section in ("Danh mục", "Nhà cung cấp"):
-        catalog_editor(ctx, section == "Nhà cung cấp")
-    elif section == "Tài khoản":
-        user_editor(ctx)
+        return
+    with st.container(key="admin_layout"):
+        left, right = st.columns([1, 1.9] if section == "Sản phẩm" else [1, 1.35])
+        index = left.container(key="ui_card_directory", border=True)
+        index.subheader(section, anchor=False)
+        with right:
+            if section == "Sản phẩm":
+                product_editor(ctx, index)
+            elif section in ("Danh mục", "Nhà cung cấp"):
+                catalog_editor(ctx, index, section == "Nhà cung cấp")
+            elif section == "Tài khoản":
+                user_editor(ctx, index)
 
 
-def product_editor(ctx):
+def product_editor(ctx, directory):
     products = ctx.query("SELECT * FROM products ORDER BY product_id")
-    selected = st.selectbox(
+    selected = directory.selectbox(
         "Sản phẩm cần sửa",
         ["Thêm mới"] + products.product_id.tolist(),
         key="admin_product",
+    )
+    directory.caption(
+        f"{len(products):,} SKU · {products.active.eq(1).sum():,} đang kinh doanh"
     )
     existing = None if selected == "Thêm mới" else selected
     old = products.set_index("product_id").loc[existing].to_dict() if existing else {}
@@ -43,16 +52,19 @@ def product_editor(ctx):
                 f"Còn {units or 0} đơn vị đã ghi nhận và {waiting} dòng chờ. Kiểm tra trước khi ngừng kinh doanh."
             )
     prefix = "product_" + (existing or "new") + "_"
-    with st.container(key="ui_card_product_form"), st.form("product_form"):
+    with st.container(key="ui_card_product_form"), st.form(
+        "product_form", border=False
+    ):
+        st.subheader("Cập nhật sản phẩm" if existing else "Thêm sản phẩm", anchor=False)
         left, right = st.columns(2)
         pid = left.text_input(
             "Mã SKU", existing or "", disabled=bool(existing), key=prefix + "id"
         )
-        desc = right.text_input(
-            "Mô tả", old.get("description") or "", key=prefix + "description"
-        )
-        division = left.text_input(
+        division = right.text_input(
             "Ngành hàng", old.get("division") or "", key=prefix + "division"
+        )
+        desc = st.text_input(
+            "Mô tả", old.get("description") or "", key=prefix + "description"
         )
         refs = {}
         reference_columns = st.columns(2)
@@ -103,7 +115,7 @@ def product_editor(ctx):
             )
             return
         action(lambda: save_product(ctx.con, ctx.user, values, existing))
-    st.caption(
+    directory.caption(
         "Ngừng kinh doanh vẫn giữ lịch sử giao dịch."
         if existing
         else "Sau khi tạo sản phẩm, hãy kiểm kê để ghi nhận tồn đầu."
@@ -117,7 +129,7 @@ def product_editor(ctx):
             paged_table(products, "Danh sách sản phẩm", "admin", scope=())
 
 
-def catalog_editor(ctx, suppliers=False):
+def catalog_editor(ctx, directory, suppliers=False):
     tables = {
         "Nhóm sản phẩm": "categories",
         "Thương hiệu": "brands",
@@ -126,10 +138,13 @@ def catalog_editor(ctx, suppliers=False):
     table = (
         "suppliers"
         if suppliers
-        else tables[st.selectbox("Loại danh mục", list(tables), key="catalog_type")]
+        else tables[
+            directory.selectbox("Loại danh mục", list(tables), key="catalog_type")
+        ]
     )
     frame = ctx.query(f"SELECT * FROM {table} ORDER BY name")
-    show(frame)
+    with directory:
+        show(frame)
     selected = st.selectbox(
         "Mục cần sửa",
         ["Thêm mới"] + frame.name.tolist(),
@@ -148,7 +163,11 @@ def catalog_editor(ctx, suppliers=False):
                 f"Đang liên kết với {count} sản phẩm. Kiểm tra trước khi ngừng hoạt động."
             )
     prefix = "catalog_" + table + "_" + (old or "new") + "_"
-    with st.container(key="ui_card_catalog_" + table), st.form("catalog_form_" + table):
+    with st.container(key="ui_card_catalog_" + table), st.form(
+        "catalog_form_" + table, border=False
+    ):
+        label = "nhà cung cấp" if suppliers else "mục"
+        st.subheader(("Cập nhật " if old else "Thêm ") + label, anchor=False)
         name = st.text_input("Tên", old or "", key=prefix + "name")
         active = st.checkbox(
             "Hoạt động", value=bool(row.get("active", 1)), key=prefix + "active"
@@ -179,11 +198,12 @@ def catalog_editor(ctx, suppliers=False):
     )
 
 
-def user_editor(ctx):
+def user_editor(ctx, directory):
     users = ctx.query(
         "SELECT username,role,store_id,active FROM users ORDER BY username"
     )
-    show(users)
+    with directory:
+        show(users)
     target = st.selectbox(
         "Tài khoản cần sửa", ["Thêm mới"] + users.username.tolist(), key="user_selected"
     )
@@ -205,7 +225,8 @@ def user_editor(ctx):
     stores = ctx.query(
         "SELECT store_id FROM stores ORDER BY store_id"
     ).store_id.tolist()
-    with st.container(key="ui_card_user_form"), st.form("user_form"):
+    with st.container(key="ui_card_user_form"), st.form("user_form", border=False):
+        st.subheader("Cập nhật tài khoản" if old else "Thêm tài khoản", anchor=False)
         left, right = st.columns(2)
         name = left.text_input(
             "Tên tài khoản",

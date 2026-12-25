@@ -61,7 +61,7 @@ class Context:
             st.stop()
 
 
-def paged_table(frame, caption, key, *, scope, size=100):
+def paged_table(frame, caption, key, *, scope, size=100, toolbar=None):
     """Limit rendering only. CSV actions always use the complete filtered frame."""
     field = f"page_{key}"
     context = f"filters_{key}"
@@ -74,14 +74,31 @@ def paged_table(frame, caption, key, *, scope, size=100):
         return
     if st.session_state.get(field, 1) > pages:
         st.session_state.pop(field, None)
-    label, control = st.columns([3, 1], vertical_alignment="center")
-    page = control.number_input(
-        "Trang", min_value=1, max_value=pages, step=1, key=field
+    parent = toolbar if toolbar is not None else st
+    controls = parent.container(
+        horizontal=True,
+        vertical_alignment="center",
+        width="content",
+        wrap=False,
+        gap="xsmall",
     )
+    with controls:
+        st.caption(
+            "Trang" if toolbar is not None else f"{len(frame):,} dòng · Trang",
+            width="content",
+        )
+        page = st.number_input(
+            "Trang",
+            min_value=1,
+            max_value=pages,
+            step=1,
+            key=field,
+            width=132,
+            label_visibility="collapsed",
+            help="Số trang cần xem",
+        )
     start = (page - 1) * size
-    label.caption(
-        f"Dòng {start+1:,}–{min(start+size,len(frame)):,} trong {len(frame):,} · Trang {page}/{pages}"
-    )
+    controls.caption(f"/ {pages:,} trang", width="content")
     show(frame.iloc[start : start + size], caption)
 
 
@@ -313,8 +330,7 @@ def show(frame, caption="Bảng dữ liệu theo phạm vi đã chọn"):
 
 
 def chart(fig, caption, height=390):
-    if not fig.layout.title.text:
-        fig.update_layout(title=caption)
+    heading = fig.layout.title.text or caption
     for trace in fig.data:
         if trace.name in ("actual", "forecast") and trace.type == "scatter":
             trace.update(
@@ -328,7 +344,8 @@ def chart(fig, caption, height=390):
         )
     fig.update_layout(
         template="plotly_white",
-        margin=dict(l=16, r=16, t=49, b=18),
+        title=None,
+        margin=dict(l=4, r=16, t=12, b=8),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         colorway=["#2563EB", "#0D9488", "#D97706", "#7C3AED", "#DC2626", "#64748B"],
@@ -336,15 +353,29 @@ def chart(fig, caption, height=390):
         title_font=dict(size=15, color="#0F172A"),
         legend_title_text="",
         height=height,
-        legend=dict(orientation="h", y=-0.2, x=0),
+        legend=dict(orientation="h", y=-0.14, x=0),
         hovermode=(
             "x unified" if all(t.type == "scatter" for t in fig.data) else "closest"
         ),
     )
-    fig.update_xaxes(showgrid=False, automargin=True)
-    fig.update_yaxes(gridcolor="#E8EDF4", automargin=True)
+    fig.update_xaxes(
+        showgrid=False, automargin=True, tickfont=dict(color="#596b86", size=12)
+    )
+    fig.update_yaxes(
+        gridcolor="#e8edf5",
+        zerolinecolor="#e8edf5",
+        automargin=True,
+        tickfont=dict(color="#596b86", size=12),
+    )
     with st.container(border=True, key=f"ui_card_chart_{caption}"):
-        st.plotly_chart(fig, width="stretch", alt=caption)
+        st.subheader(heading, anchor=False)
+        st.plotly_chart(
+            fig,
+            width="stretch",
+            alt=caption,
+            theme=None,
+            config={"displaylogo": False, "scrollZoom": False},
+        )
 
 
 def download(frame, name, store=None, period=None):

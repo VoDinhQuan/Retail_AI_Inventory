@@ -4,6 +4,16 @@
 
 Cài đặt theo README. Dùng localhost với tài khoản mẫu manager và staff được khởi tạo theo [cấu hình mẫu](../src/demo_accounts.py). Trước buổi trình diễn, sao lưu cả `data/retail.db` và `data/demo.db`. Không dùng database dự phòng để ghi đè khi ứng dụng đang chạy.
 
+## Bố cục giao diện ngày 25/12/2026
+
+- **Tổng quan** có bộ chọn kỳ bán cạnh tiêu đề. Chọn một dòng trong **Việc cần xử lý** để mở danh sách đã lọc. Nút **Lập phiếu tự động** nằm ngay dưới các dòng này. Trên điện thoại, nhóm việc cần xử lý xuất hiện trước biểu đồ.
+- **Sản phẩm và tồn kho** có ô tìm kiếm và trạng thái tồn ngay trên bảng. Nhấn **Bộ lọc** để chọn ngành hàng, danh mục hoặc trạng thái kinh doanh. Bảng mặc định rút gọn tiền tố mã phụ trong mô tả để dễ đọc tên. Mã SKU vẫn giữ nguyên. Bật **Hiện đủ cột** để xem mô tả gốc. Tìm kiếm và CSV luôn dùng nội dung đầy đủ.
+- **Giao dịch kho** hiển thị **Thông tin phiếu** và **Dự kiến tồn kho**. Khi điều chuyển, kiểm tra cả kho giao và kho nhận. Bản xem trước chỉ tính dòng sản phẩm chính. Quản lý đối chiếu toàn bộ các dòng tại bước duyệt.
+- **Dự báo và tối ưu tồn kho** trình bày biểu đồ bên cạnh phương pháp được chọn và sai số WAPE trên tập xác thực. Nhấn **Cảnh báo và lập phiếu theo kho** để xem đề xuất tại kho. Chuyển trang chưa tạo phiếu.
+- **Quản trị** tách danh sách và biểu mẫu. Chọn sản phẩm cần sửa hoặc giữ **Thêm mới** rồi nhập thông tin và lưu.
+
+Trên màn hình hẹp, các khối xếp dọc. Vuốt ngang trên dải thẻ hoặc trong bảng để xem các phần còn lại.
+
 ## Kịch bản Quản lý
 
 1. Đăng nhập manager, chọn Toàn hệ thống tại sidebar. Tổng quan trình bày doanh thu lịch sử và tồn demo đã biết. Không gọi các KPI này là dữ liệu trực tiếp của doanh nghiệp.
