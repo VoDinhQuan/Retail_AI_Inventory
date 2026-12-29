@@ -4,20 +4,25 @@ from collections import defaultdict
 import math
 
 from src.automation import suggested_limits
-from src.operations import actor, _line, _metadata, _validate_request
+from src.operations import actor, _ensure_stock_limits, _line, _metadata, _validate_request, _post
 from src.reporting import live_stock
 
 
-def create_forecast_documents(con, user, store):
+def create_forecast_documents(con, user, store, *, simulate_receipt=False, apply_limits=False):
     """One explicit run, with fresh stock and history under a write lock.
 
     Forecasts are store-level MA28 at the historical cutoff. The confirmed
-    limits take precedence. Missing limits may be estimated for this run only.
-    Never create sales/issues from a demand forecast or post stock automatically.
+    limits take precedence. Missing limits may be estimated for this run only
+    or saved for eligible SKU/store pairs when the manager explicitly authorizes it.
+    Normally keep stock unchanged. The explicit manager-only demo simulation
+    posts only the documents created in this transaction, clearly marked as
+    simulated receipts. Forecasts never create sales/issues.
     """
     with con:
         con.execute("BEGIN IMMEDIATE")
         role, assigned = actor(con, user)
+        if (simulate_receipt or apply_limits) and role != "manager":
+            raise ValueError("Chỉ quản lý được áp dụng ngưỡng hoặc mô phỏng giao nhận")
         if not store or (role != "manager" and store != assigned):
             raise ValueError("Chọn đúng kho cần bổ sung")
         if not con.execute("SELECT 1 FROM stores WHERE store_id=?", (store,)).fetchone():
@@ -45,6 +50,34 @@ def create_forecast_documents(con, user, store):
             )
         }
         rows = live_stock(con, user, None if role == "manager" else store)
+        limits_created = 0
+        fresh_limits = set()
+        if apply_limits:
+            # Classify even well-stocked products, not just those needing an order.
+            new_limits = []
+            for row in rows[rows.store_id.eq(store)].itertuples(index=False):
+                if (
+                    not math.isfinite(row.stock) or math.isfinite(row.target)
+                    or row.product_id not in history or row.product_id not in suppliers
+                ):
+                    continue
+                _, lead = suppliers[row.product_id]
+                if lead is None or not 1 <= lead <= 23:
+                    continue
+                proposal = suggested_limits(history[row.product_id], lead)
+                if proposal is not None:
+                    new_limits.append((row.product_id, store, proposal[0], proposal[1]))
+            if new_limits:
+                _ensure_stock_limits(con)
+                for item in new_limits:
+                    inserted = con.execute(
+                        "INSERT INTO stock_limits(product_id,store_id,minimum,target) VALUES(?,?,?,?) "
+                        "ON CONFLICT(product_id,store_id) DO NOTHING", item
+                    ).rowcount
+                    limits_created += inserted
+                    if inserted:
+                        fresh_limits.add(item[0])
+                rows = live_stock(con, user, None)
         donors = defaultdict(list)
         if role == "manager":
             for row in rows.itertuples(index=False):
@@ -56,6 +89,7 @@ def create_forecast_documents(con, user, store):
         con.execute("""CREATE TABLE IF NOT EXISTS suggested_transfers(
                     line_id INTEGER PRIMARY KEY REFERENCES movements(id))""")
         headers = {}
+        new_lines = []
         result = {"documents": 0, "imports": 0, "transfers": 0, "units": 0}
         for row in rows[rows.store_id.eq(store)].itertuples(index=False):
             pid = row.product_id
@@ -90,14 +124,18 @@ def create_forecast_documents(con, user, store):
             if saved:
                 _validate_request(con, pid, store, source if destination else None,
                                   qty, (stock, minimum, target))
-            basis = "ngưỡng đã lưu" if saved else "ngưỡng MA28 ước tính cho kỳ này"
+            basis = ("ngưỡng MA28 vừa được quản lý xác nhận" if pid in fresh_limits else
+                     "ngưỡng đã lưu" if saved else "ngưỡng MA28 ước tính cho kỳ này")
             note = (
                 f"Tự động | MA28 tại {store} đến {last}: {rate:.2f}/ngày; "
                 f"dự báo 7 ngày {rate*7:.1f}; giao {lead} ngày; {basis}: "
                 f"tối thiểu {minimum}, mục tiêu {target}, tồn {stock}, cần {qty}. "
                 "Dữ liệu lịch sử dùng cho demo."
             )
+            if simulate_receipt:
+                note += " MÔ PHỎNG giao nhận đủ hàng; không phải giao nhận thực tế."
             mid = _line(con, user, kind, pid, source, qty, destination, note)
+            new_lines.append(mid)
             group = (kind, source, destination, supplier if kind == "IN" else None)
             header = headers.setdefault(group, mid)
             con.execute(
@@ -110,5 +148,10 @@ def create_forecast_documents(con, user, store):
                 con.execute("INSERT INTO suggested_transfers VALUES(?)", (mid,))
             result["imports" if kind == "IN" else "transfers"] += 1
             result["units"] += qty
+        if simulate_receipt:
+            for mid in new_lines:
+                _post(con, user, mid)
         result["documents"] = len(headers)
+        if apply_limits:
+            result["limits"] = limits_created
         return result

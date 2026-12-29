@@ -114,6 +114,13 @@ def _metadata(con):
     )
 
 
+def _ensure_stock_limits(con):
+    con.execute("""CREATE TABLE IF NOT EXISTS stock_limits(
+          product_id TEXT REFERENCES products(product_id), store_id TEXT REFERENCES stores(store_id),
+          minimum INTEGER NOT NULL CHECK(minimum>=0), target INTEGER NOT NULL CHECK(target>minimum),
+          PRIMARY KEY(product_id,store_id))""")
+
+
 def set_limits(con, user, pid, store, minimum, target):
     """Lưu ngưỡng vận hành do quản lý xác nhận cho một SKU tại một kho."""
     with con:
@@ -126,10 +133,7 @@ def set_limits(con, user, pid, store, minimum, target):
             or not 0 <= minimum < target
         ):
             raise ValueError("Mục tiêu phải lớn hơn ngưỡng tối thiểu không âm")
-        con.execute("""CREATE TABLE IF NOT EXISTS stock_limits(
-          product_id TEXT REFERENCES products(product_id), store_id TEXT REFERENCES stores(store_id),
-          minimum INTEGER NOT NULL CHECK(minimum>=0), target INTEGER NOT NULL CHECK(target>minimum),
-          PRIMARY KEY(product_id,store_id))""")
+        _ensure_stock_limits(con)
         con.execute(
             """INSERT INTO stock_limits VALUES(?,?,?,?)
           ON CONFLICT(product_id,store_id) DO UPDATE SET minimum=excluded.minimum,target=excluded.target""",
@@ -288,6 +292,41 @@ def approve(con, user, mid):
             raise ValueError("Chỉ quản lý được duyệt")
         for line in _members(con, mid):
             _post(con, user, line)
+
+
+def approve_receipts(con, user, document_ids, store=None, *, confirmed=False):
+    """Post explicitly confirmed inbound/transfer documents in one transaction."""
+    if not confirmed:
+        raise ValueError("Cần xác nhận đã giao nhận đủ hàng")
+    ids = list(dict.fromkeys(document_ids))
+    if not ids:
+        raise ValueError("Chọn ít nhất một phiếu")
+    result = {"documents": len(ids), "lines": 0, "units": 0}
+    with con:
+        con.execute("BEGIN IMMEDIATE")
+        if actor(con, user)[0] != "manager":
+            raise ValueError("Chỉ quản lý được duyệt")
+        seen = set()
+        for mid in ids:
+            members = _members(con, mid)
+            if seen.intersection(members):
+                raise ValueError("Phiếu bị chọn trùng")
+            for line in members:
+                row = con.execute(
+                    "SELECT kind,status,store_id,destination,qty FROM movements WHERE id=?",
+                    (line,),
+                ).fetchone()
+                if not row or row[1] != "pending" or row[0] not in ("IN", "TRANSFER"):
+                    raise ValueError(f"Phiếu #{mid} không còn hợp lệ để duyệt hàng loạt")
+                if store and store not in (row[2], row[3]):
+                    raise ValueError(f"Phiếu #{mid} nằm ngoài phạm vi kho")
+            for line in members:
+                qty = con.execute("SELECT qty FROM movements WHERE id=?", (line,)).fetchone()[0]
+                _post(con, user, line)
+                seen.add(line)
+                result["lines"] += 1
+                result["units"] += qty
+    return result
 
 
 def _post(con, user, mid):

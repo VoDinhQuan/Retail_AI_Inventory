@@ -143,3 +143,65 @@ def test_dashboard_summary_separates_stock_from_alerts(warehouse):
     after, alerts = overview_stock(warehouse, "clerk")
     assert after == summary
     assert alerts.pending_qty.sum() == 53
+
+
+def test_apply_limits_classifies_known_stock_without_overwriting(warehouse):
+    from src.reporting import live_stock
+    with warehouse:
+        warehouse.execute("UPDATE operational_stock SET qty=1 WHERE product_id='Q'")
+        for pid, qty in [('R', 60), ('S', 10)]:
+            warehouse.execute("INSERT INTO products VALUES(?,?, 'Vendor',1)", (pid,pid))
+            warehouse.execute("INSERT INTO store_products VALUES(?,'A')", (pid,))
+            warehouse.execute("INSERT INTO operational_stock VALUES(?,'A',?)", (pid,qty))
+            warehouse.executemany("INSERT INTO historical.sales VALUES(?,'A',?,28)",
+                                  [(pid,'2026-03-28'),(pid,'2026-04-24')])
+    result = create_forecast_documents(warehouse,'lead','A',apply_limits=True)
+    assert result['limits'] == 3
+    rows = live_stock(warehouse,'lead','A').set_index('product_id')
+    assert rows.loc['Q','status'] == 'Sắp hết hàng'
+    assert rows.loc['S','status'] == 'Sắp hết hàng'
+    assert rows.loc['R','status'] == 'Tồn dư'
+    assert rows.loc['P','minimum'] == 5
+    assert rows.loc['Q','stock'] == 1
+    assert warehouse.execute("SELECT product_id FROM stock_limits WHERE product_id IN ('X','N','Z')").fetchall() == []
+    again = create_forecast_documents(warehouse,'lead','A',apply_limits=True)
+    assert again['limits'] == 0 and again['documents'] == 0
+
+
+def test_simulation_updates_only_new_and_known_stock(warehouse):
+    with pytest.raises(ValueError):
+        create_forecast_documents(warehouse,'clerk','A',simulate_receipt=True)
+    result = create_forecast_documents(warehouse,'lead','A',simulate_receipt=True,apply_limits=True)
+    assert result == dict(documents=2,imports=1,transfers=1,units=53,limits=1)
+    assert warehouse.execute("SELECT qty FROM operational_stock WHERE product_id='P' ORDER BY store_id").fetchall() == [(20,),(82,)]
+    assert warehouse.execute("SELECT qty FROM operational_stock WHERE product_id='Q'").fetchone() == (35,)
+    assert warehouse.execute("SELECT qty FROM operational_stock WHERE product_id='X'").fetchone() is None
+    assert warehouse.execute("SELECT count(*) FROM movements WHERE status='approved' AND note LIKE '%MÔ PHỎNG%'").fetchone() == (2,)
+    assert create_forecast_documents(warehouse,'lead','A',simulate_receipt=True)['documents'] == 0
+
+
+def test_simulation_preserves_old_pending(warehouse):
+    with warehouse:
+        warehouse.execute("INSERT INTO movements(kind,product_id,store_id,qty,status) VALUES('IN','Q','A',3,'pending')")
+    result = create_forecast_documents(warehouse,'lead','A',simulate_receipt=True)
+    assert result['documents'] == 1
+    assert warehouse.execute("SELECT status FROM movements WHERE product_id='Q'").fetchone() == ('pending',)
+    assert warehouse.execute("SELECT qty FROM operational_stock WHERE product_id='Q'").fetchone() == (0,)
+
+
+def test_bulk_receipt_confirmation_and_atomic_approval(warehouse):
+    from src.operations import approve_receipts
+    create_forecast_documents(warehouse,'lead','A')
+    ids = [r[0] for r in warehouse.execute("SELECT id FROM movements ORDER BY kind DESC")]
+    with pytest.raises(ValueError):
+        approve_receipts(warehouse,'lead',ids)
+    with pytest.raises(ValueError):
+        approve_receipts(warehouse,'clerk',ids,confirmed=True)
+    with pytest.raises(ValueError):
+        approve_receipts(warehouse,'lead',ids,store='B',confirmed=True)
+    assert warehouse.execute("SELECT DISTINCT status FROM movements").fetchall() == [('pending',)]
+    assert warehouse.execute("SELECT qty FROM operational_stock WHERE product_id='P' AND store_id='A'").fetchone() == (2,)
+    assert approve_receipts(warehouse,'lead',ids,store='A',confirmed=True) == dict(documents=2,lines=2,units=53)
+    with pytest.raises(ValueError):
+        approve_receipts(warehouse,'lead',ids,confirmed=True)
+    assert warehouse.execute("SELECT qty FROM operational_stock WHERE product_id='P' AND store_id='A'").fetchone() == (20,)

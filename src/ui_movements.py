@@ -1,8 +1,10 @@
 """Manual and automatic inventory slips, approvals and reconciliation."""
 
+import sqlite3
+
 import pandas as pd
 import streamlit as st
-from src.operations import create, approve, reject, stock_report
+from src.operations import create, approve, approve_receipts, reject, stock_report
 from src.reporting import live_stock
 from src.ui_common import show, download, action, paged_table
 from src.ui_navigation import open_pending
@@ -269,6 +271,53 @@ def parse_lines(text):
     return rows
 
 
+def bulk_receipt_review(ctx, pending, kinds):
+    """Keep one explicit acknowledgement for receipts actually received."""
+    pending = pending[pending.kind.isin(["IN", "TRANSFER"])]
+    if pending.empty:
+        return
+    with st.expander("Duyệt hàng loạt phiếu nhập và điều chuyển", expanded=False):
+        st.caption("Chỉ chọn những phiếu đã giao nhận đủ hàng. Không bao gồm phiếu xuất hoặc kiểm kê.")
+        groups = pending.groupby("document_id", sort=False)
+        labels = {
+            int(mid): f"#{mid} · {kinds[rows.kind.iloc[0]]} · {rows.store_id.iloc[0]}"
+            + (f" → {rows.destination.iloc[0]}" if rows.kind.iloc[0] == "TRANSFER" else "")
+            + f" · {rows.qty.sum():,} đơn vị"
+            for mid, rows in groups
+        }
+        ids = list(labels)
+        if st.session_state.pop("reset_bulk_receipts", False):
+            for key in ("bulk_receipt_ids", "bulk_receipt_all", "bulk_receipt_confirm"):
+                st.session_state.pop(key, None)
+        selected_all = st.checkbox("Chọn tất cả phiếu nhập/điều chuyển trong bộ lọc", key="bulk_receipt_all")
+        selected = ids if selected_all else st.multiselect(
+            "Phiếu đã giao nhận", ids, format_func=labels.get, key="bulk_receipt_ids"
+        )
+        details = pending[pending.document_id.isin(selected)]
+        if not selected:
+            st.info("Chọn phiếu cần cập nhật tồn.")
+            return
+        st.caption(f"{len(selected):,} phiếu · {len(details):,} dòng · {details.qty.sum():,} đơn vị")
+        show(details[["document_id", "product_id", "store_id", "destination", "qty"]].rename(
+            columns={"qty": "Số lượng"}
+        ), "Các dòng được chọn để ghi sổ")
+        # Invalidate acknowledgement if selection or quantities changed.
+        snapshot = tuple(sorted((int(r.document_id), int(r.id), int(r.qty)) for r in details.itertuples()))
+        if st.session_state.get("bulk_receipt_snapshot") != snapshot:
+            st.session_state.pop("bulk_receipt_confirm", None)
+            st.session_state["bulk_receipt_snapshot"] = snapshot
+        confirmed = st.checkbox("Đã kiểm tra và nhận đủ hàng cho toàn bộ phiếu đã chọn", key="bulk_receipt_confirm")
+        if st.button("Duyệt các phiếu đã chọn và cập nhật tồn", key="bulk_receipt_submit", type="primary", disabled=not confirmed):
+            try:
+                result = approve_receipts(ctx.con, ctx.user, selected, ctx.store, confirmed=confirmed)
+            except (ValueError, sqlite3.Error) as exc:
+                st.error(f"Chưa ghi sổ nhóm phiếu. Không có phiếu nào được cập nhật trong lần này. {exc}")
+            else:
+                st.session_state["reset_bulk_receipts"] = True
+                st.session_state["notice"] = f"Đã duyệt {result['documents']} phiếu, {result['lines']} dòng, {result['units']} đơn vị. Tồn kho đã cập nhật."
+                st.rerun()
+
+
 def movement_history(ctx):
     sql = "SELECT *, id document_id FROM movements"
     if ctx.con.execute(
@@ -351,6 +400,7 @@ def movement_history(ctx):
         pending = frame[frame.status.eq("pending")]
         if not pending.empty:
             with approval, st.container(border=True, key="ui_card_approval"):
+                bulk_receipt_review(ctx, pending, kinds)
                 mid = st.selectbox(
                     "Phiếu chờ duyệt",
                     pending.document_id.unique().tolist(),

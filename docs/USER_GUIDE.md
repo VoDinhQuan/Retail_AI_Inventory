@@ -80,7 +80,7 @@ Mỗi lần chạy tạo một thư mục riêng trong test-artifacts và in kho
 
 ### Thiết lập với dữ liệu đang dùng
 
-Quản lý chọn Tất cả, kho và SKU trong Ưu tiên nhập hoặc Bổ sung hàng theo tồn tại kho. Mở Ngưỡng theo SKU và kho. Xác minh hai mức rồi lưu. Khi đủ dữ liệu, form dùng MA 28 ngày lịch sử tại đúng kho, thời gian giao, chu kỳ kiểm tra và tồn an toàn. Mục tiêu ít nhất bằng ngưỡng cộng một. Ngưỡng chưa lưu không tự áp dụng vào cấu hình vận hành; tác vụ lập phiếu tự động riêng có thể ước tính ngưỡng MA28 cho lần chạy. Số dư chưa biết cần kiểm kê. Tồn bằng 0 vẫn được đánh dấu hết hàng khi chưa thiết lập.
+Quản lý chọn Tất cả, kho và SKU trong Ưu tiên nhập hoặc Bổ sung hàng theo tồn tại kho. Mở Ngưỡng theo SKU và kho. Xác minh hai mức rồi lưu. Khi đủ dữ liệu, form dùng MA 28 ngày lịch sử tại đúng kho, thời gian giao, chu kỳ kiểm tra và tồn an toàn. Mục tiêu ít nhất bằng ngưỡng cộng một. Mặc định ngưỡng chưa lưu chỉ được ước tính cho lần chạy lập phiếu. Quản lý có thể chọn áp dụng ngưỡng MA28 cho các cặp SKU–kho đủ dữ liệu và chưa có ngưỡng. Số dư chưa biết cần kiểm kê. Tồn bằng 0 vẫn được đánh dấu hết hàng khi chưa thiết lập.
 
 Lượng cần nhập khi tồn chạm ngưỡng bằng mục tiêu trừ tồn và lượng chờ đến, chặn dưới ở 0. Chỉ tạo một phiếu đến đang chờ cho mỗi SKU và kho. Khi kho khác có dư sau khi trừ phiếu chờ xuất, quản lý có thể tạo phiếu điều chuyển thay vì nhập. Cần đặt ngưỡng ở cả hai kho. Tồn chỉ đổi khi duyệt. Phiên khác cần thao tác hoặc tải lại trang để đọc dữ liệu mới.
 
@@ -105,7 +105,7 @@ Các biểu đồ ML dùng số liệu lịch sử toàn hệ thống. Kịch b�
 3. Nhấn **Xem phiếu chờ duyệt**. Quản lý đối chiếu mã phiếu, kho, người lập, từng dòng và số lượng thực tế. Xác nhận rồi nhấn **Duyệt và cập nhật tồn** khi giao dịch đã diễn ra. Nếu từ chối, ghi lý do. Có thể quay lại danh sách qua **Tổng quan → Phiếu chờ**.
 4. Kiểm tra sổ trong **Giao dịch kho → Báo cáo nhập – xuất – tồn**.
 
-Hệ thống tính MA28 theo lịch sử tại kho và dùng ngưỡng đã lưu nếu có, nếu chưa có thì ước tính theo thời gian giao, chu kỳ 7 ngày và đệm 25% cho lần chạy. Chỉ xét SKU hoạt động, có lịch sử đủ 28 ngày, lượng bán dương, tồn đã biết, nhà cung cấp hoạt động và kỳ bảo vệ không quá 30 ngày. Quản lý được ưu tiên điều chuyển nếu cả hai kho có ngưỡng đã lưu và nguồn dư đủ sau giữ chỗ; nếu không, lập phiếu nhập. Nhóm phiếu theo kho/nhà cung cấp hoặc tuyến điều chuyển. Bỏ qua SKU đã có phiếu chờ đến kho; chạy lại không tạo phiếu chờ trùng. Vào **Xem phiếu chờ duyệt** để xác nhận giao dịch thực tế. Phiếu xuất bán và kiểm kê phải có giao dịch/số đếm thực, không tự sinh từ dự báo. Dữ liệu MA28 dùng cho demo tại kho, không phân bổ kết quả ML toàn hệ thống thành doanh số từng kho. Không có chạy nền hay gửi đơn mua hàng ra ngoài.
+Hệ thống tính MA28 theo lịch sử tại kho và dùng ngưỡng đã lưu nếu có, nếu chưa có thì mặc định ước tính theo thời gian giao, chu kỳ 7 ngày và đệm 25% cho lần chạy. Chỉ xét SKU hoạt động, có lịch sử đủ 28 ngày, lượng bán dương, tồn đã biết, nhà cung cấp hoạt động và kỳ bảo vệ không quá 30 ngày. Quản lý được ưu tiên điều chuyển nếu cả hai kho có ngưỡng đã lưu và nguồn dư đủ sau giữ chỗ; nếu không, lập phiếu nhập. Nhóm phiếu theo kho/nhà cung cấp hoặc tuyến điều chuyển. Bỏ qua SKU đã có phiếu chờ đến kho; chạy lại không tạo phiếu chờ trùng. Vào **Xem phiếu chờ duyệt** để xác nhận giao dịch thực tế. Phiếu xuất bán và kiểm kê phải có giao dịch/số đếm thực, không tự sinh từ dự báo. Dữ liệu MA28 dùng cho demo tại kho, không phân bổ kết quả ML toàn hệ thống thành doanh số từng kho. Không có chạy nền hay gửi đơn mua hàng ra ngoài.
 
 
 ### Kiểm tra khi trình diễn
@@ -117,3 +117,9 @@ Hệ thống tính MA28 theo lịch sử tại kho và dùng ngưỡng đã lưu
 5. Khi lập phiếu nhập, xem lượng đề nghị, nhà cung cấp và lượng chờ. Khi xuất, đối chiếu lượng khả dụng và dự kiến cần bổ sung. Khi kiểm kê, kiểm tra ghi chú tự điền và bổ sung nguyên nhân thực tế nếu biết.
 6. Nếu có gợi ý điều chuyển, bấm để mở phiếu điền sẵn, kiểm tra cả hai kho, gửi chờ duyệt rồi xác nhận khi phù hợp. Mở trang hoặc đổi lọc không tạo phiếu. Phiếu đề xuất có thể giảm lượng nhưng không được vượt phần thiếu.
 7. Mở báo cáo nhập xuất tồn, lọc kho và kỳ, đối chiếu số dư rồi tải CSV. Tên gồm loại báo cáo, phạm vi và ngày xuất hoặc hai mốc báo cáo. Giá trị đầu/cuối để mở đại diện toàn bộ phần dữ liệu tương ứng.
+
+### Phân loại tồn và xác nhận nhanh
+
+- Trong **Lập phiếu tự động**, quản lý chọn kho và bật **Áp dụng ngưỡng MA28 cho mã đủ dữ liệu chưa có ngưỡng**. Thao tác lưu ngưỡng còn thiếu cho cả hàng không cần nhập, giữ nguyên ngưỡng đã lưu; giúp nhận diện sắp hết hàng và tồn dư. Không coi tồn chưa biết là 0 hoặc tạo số liệu bán giả. SKU thiếu lịch sử vẫn cần xác nhận ngưỡng thủ công.
+- Chế độ mặc định lập phiếu chờ duyệt. Trong **Lịch sử và duyệt phiếu**, mở **Duyệt hàng loạt phiếu nhập và điều chuyển**, chọn phiếu, kiểm tra đủ hàng, xác nhận và duyệt. Ghi tồn toàn bộ hoặc hoàn tác toàn bộ nếu có lỗi.
+- Chỉ khi trình diễn trên kho demo, quản lý có thể bật **Mô phỏng đã giao nhận đủ hàng và cập nhật tồn ngay** để tạo và ghi sổ các phiếu mới trong một lần chạy. Phiếu được đánh dấu mô phỏng; không duyệt các phiếu cũ hoặc tạo phiếu xuất bán từ dự báo.

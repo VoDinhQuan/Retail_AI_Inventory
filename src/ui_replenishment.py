@@ -35,6 +35,24 @@ def automatic_documents(ctx):
             if ctx.manager
             else "Nhân viên chỉ được lập phiếu nhập cho kho được phân công."
         )
+        simulate = False
+        apply_limits = False
+        if ctx.manager:
+            apply_limits = st.checkbox(
+                "Áp dụng ngưỡng MA28 cho mã đủ dữ liệu chưa có ngưỡng",
+                key=f"auto_apply_limits_{store}",
+                help="Quản lý xác nhận lưu các ngưỡng ước tính. Áp dụng cả mã còn nhiều hàng để phân loại sắp hết hoặc tồn dư. Không sửa ngưỡng đã lưu.",
+            )
+            simulation_key = f"auto_receive_demo_{store}"
+            if st.session_state.pop("reset_auto_receive_demo", False):
+                st.session_state.pop(simulation_key, None)
+            simulate = st.checkbox(
+                "Mô phỏng đã giao nhận đủ hàng và cập nhật tồn ngay",
+                key=simulation_key,
+                help="Chỉ dùng cho kho demo. Toàn bộ phiếu mới được ghi sổ ngay, có ghi chú mô phỏng. Phiếu cũ không bị thay đổi.",
+            )
+            if simulate:
+                st.warning("Chế độ mô phỏng: không dùng để xác nhận hàng chưa nhận trong thực tế.")
         run, queue = st.columns([3, 2])
         queue.button(
             "Xem phiếu chờ duyệt",
@@ -44,7 +62,7 @@ def automatic_documents(ctx):
             icon=":material/fact_check:",
         )
         if run.button(
-            "Chạy dự báo và tự lập phiếu",
+            "Tạo phiếu và cập nhật tồn demo" if simulate else "Chạy dự báo và tự lập phiếu",
             key="auto_document_run",
             type="primary",
             width="stretch",
@@ -53,7 +71,12 @@ def automatic_documents(ctx):
         ):
             try:
                 with st.spinner("Đang tính nhu cầu và tạo các phiếu chờ duyệt…"):
-                    result = create_forecast_documents(ctx.con, ctx.user, store)
+                    options = {}
+                    if simulate:
+                        options["simulate_receipt"] = True
+                    if apply_limits:
+                        options["apply_limits"] = True
+                    result = create_forecast_documents(ctx.con, ctx.user, store, **options)
             except sqlite3.Error:
                 st.error(
                     "Không thể ghi phiếu. Kiểm tra kết nối cơ sở dữ liệu rồi thử lại."
@@ -61,11 +84,15 @@ def automatic_documents(ctx):
             except ValueError as exc:
                 st.error(f"Chưa tạo được phiếu: {exc}")
             else:
-                if result["documents"]:
+                if result["documents"] or result.get("limits", 0):
+                    st.session_state["reset_auto_receive_demo"] = True
+                    state = "và ghi sổ mô phỏng" if simulate else "chờ duyệt"
+                    ending = "Đã cập nhật tồn kho demo." if simulate and result["documents"] else "Tồn kho chưa thay đổi."
                     st.session_state["notice"] = (
-                        f"Đã tạo {result['documents']} phiếu chờ duyệt · "
+                        f"Đã tạo {result['documents']} phiếu {state} · "
                         f"{result['imports']} dòng nhập · {result['transfers']} dòng điều chuyển · "
-                        f"{result['units']} đơn vị. Tồn kho chưa thay đổi."
+                        f"{result['units']} đơn vị. {ending}"
+                        + (f" Đã áp dụng {result['limits']} bộ ngưỡng MA28." if result.get("limits") else "")
                     )
                     st.rerun()
                 else:
@@ -75,10 +102,10 @@ def automatic_documents(ctx):
         st.markdown("**1.** Kiểm tra kho và chạy dự báo.")
         st.markdown("**2.** Xem từng dòng trong phiếu chờ duyệt.")
         st.markdown("**3.** Quản lý xác nhận khi hàng đã giao nhận.")
-        st.caption("Phiếu chờ duyệt chưa làm thay đổi tồn.")
+        st.caption("Phiếu chờ duyệt chưa làm thay đổi tồn. Có thể xác nhận nhiều phiếu cùng lúc trong Lịch sử và duyệt phiếu.")
     with st.expander("Cách tính và điều kiện lập phiếu"):
         st.write(
-            "Dùng ngưỡng đã lưu. Nếu chưa có, hệ thống ước tính ngưỡng cho lần này từ lượng bán, thời gian giao, chu kỳ 7 ngày và đệm 25%."
+            "Dùng ngưỡng đã lưu. Nếu chưa có, hệ thống ước tính ngưỡng từ lượng bán, thời gian giao, chu kỳ 7 ngày và đệm 25%. Khi quản lý chọn áp dụng ngưỡng, kết quả được lưu để phân loại tồn kho."
         )
         st.caption(
             "Bỏ qua mã đã chờ nhập, chưa kiểm kê, thiếu lịch sử bán dương hoặc có thời gian giao trên 23 ngày. Xuất bán và kiểm kê cần số liệu thực tế."

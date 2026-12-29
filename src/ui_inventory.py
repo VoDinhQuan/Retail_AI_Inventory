@@ -174,6 +174,12 @@ def overview(ctx, *, period_slot=None):
                         key="goto_" + status,
                         width="stretch",
                     )
+                no_limits = alerts.stock.notna() & alerts.target.isna()
+                if no_limits.any():
+                    st.caption(
+                        f"{no_limits.sum():,} cặp có tồn ghi nhận nhưng chưa có ngưỡng. "
+                        "Sắp hết và tồn dư chỉ tính được khi có ngưỡng."
+                    )
                 st.button(
                     f"Phiếu chờ duyệt **{pending.document_id.nunique():,}**",
                     icon=":material/assignment:",
